@@ -26,10 +26,10 @@
 <main class="page">
   <div class="wrap prose">
     <h1>Privacy policy</h1>
-    <p class="muted">Effective November 22, 2026</p>
+    <p class="muted">Effective December 4, 2026</p>
 
     <div class="summary-box">
-      <p><strong>Barbeat collects no data.</strong> There are no accounts, analytics, ads or tracking. Sound, screen frames and camera frames are analyzed live on your Mac and never recorded, saved or sent anywhere. The only network traffic goes to lights you set up yourself, on your own network, and, in the version downloaded from GitHub, a once-a-day check for a newer version (which you can turn off). This policy covers both the GitHub download and the Mac App Store version.</p>
+      <p><strong>Barbeat collects no data.</strong> There are no accounts, analytics, ads or tracking. Sound, screen frames and camera frames are analyzed live on your Mac and never recorded, saved or sent anywhere. The only network traffic goes to lights you set up yourself, on your own network; in the version downloaded from GitHub, to a once-a-day check for a newer version (which you can turn off); and, only when you use Identify Song, to Apple's Shazam service with a fingerprint of the sound, to Apple for the song's cover, and, in the GitHub version, to LRCLIB with the song's name when you ask for its lyrics. This policy covers both the GitHub download and the Mac App Store version.</p>
     </div>
 
     <h2>Sound</h2>
@@ -44,6 +44,15 @@
 
     <h2>Voice</h2>
     <p>If you turn on Voice, Barbeat listens for singing or speech in the same sound, using Apple's sound recognizer built into macOS. It runs on your Mac; nothing is recorded, saved or sent, and Barbeat never turns speech into words.</p>
+
+    <h2>Identify Song</h2>
+    <p>When you click Identify, Barbeat listens for up to 20 seconds to the sound it already hears (nothing new is captured) and uses Apple's ShazamKit on your Mac to turn it into a fingerprint: a compact summary of the sound, not a recording of it. Only that fingerprint is sent to Apple's Shazam service, which sends back the song it matches: its title, artist, album, cover, links and other details. Apple's privacy policy covers that request. Barbeat stops listening at the first match, after 20 seconds, or when you close the page.</p>
+    <p>To show the cover, Barbeat downloads the picture from Apple's servers. Like any web request, this shows Apple your IP address and nothing else about you. The buttons on the song page open Apple Music, the music video or Shazam's page in the Music app or your browser, only when you click them.</p>
+    <p>With <strong>Now Playing</strong> (the pin next to Identify, or Stay up on the song page), Barbeat repeats this while the page is up: when a song ends, about every 45 seconds, and when music comes back after a pause, so it can show the next song. It stops when you close the page.</p>
+    <p>The songs Barbeat finds are kept in memory while it runs, so the page can show the ones found earlier, and are forgotten when it quits; they are never saved or sent anywhere. <strong>Use in Barbeat</strong> saves the cover's colors as your Custom colors, in Barbeat's settings on your Mac.</p>
+
+    <h2>Lyrics (GitHub version)</h2>
+    <p>When you click Lyrics on the song page, Barbeat asks LRCLIB (<code>lrclib.net</code>), a free, community-run lyrics library that has nothing to do with Barbeat, for the song's lyrics, sending its title, artist, album and length. Like any web request, this shows LRCLIB your IP address; nothing else about you is sent, and it happens only when you click Lyrics. The lyrics are kept in memory until Barbeat quits and are never saved. The Mac App Store version doesn't have lyrics and never contacts LRCLIB.</p>
 
     <h2>Display brightness</h2>
     <p>If you choose the Brightness look of the Beat pulse, Barbeat changes your display's color curve on your Mac to dim it between beats, the way apps like f.lux do. It reads your display's own curve to scale it and gives it back when the music stops, the pulse is switched off or Barbeat quits (macOS also restores it by itself). Nothing about your display is saved or sent.</p>
@@ -71,6 +80,7 @@
       <li>Hue pairing keys, in your login keychain.</li>
       <li>While Barbeat controls Hue lights: a note of how the lights were set, in Barbeat's Application Support folder, so they can be put back even after a crash. It's removed once they're restored.</li>
     </ul>
+    <p>Songs found with Identify Song and their lyrics are kept in memory only, never on your Mac's disk.</p>
     <p>Nothing is stored anywhere else, and Barbeat has no server of its own.</p>
 
     <h2>Children</h2>

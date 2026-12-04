@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Barbeat – Music visualizer for your Mac's menu bar</title>
-  <meta name="description" content="Barbeat is a free music visualizer for macOS. It turns your Mac's menu bar and screen edges into a light show that moves with your music, takes its colors from what's on screen, follows the singer, pulses the whole screen on the beat, turns it into a kaleidoscope, and can drive Philips Hue and WLED lights.">
+  <meta name="description" content="Barbeat is a free music visualizer for macOS. It turns your Mac's menu bar and screen edges into a light show that moves with your music, takes its colors from what's on screen, follows the singer, pulses the whole screen on the beat, turns it into a kaleidoscope you can spin in 3D, names the song that's playing, and can drive Philips Hue and WLED lights.">
   <link rel="canonical" href="https://ichiroa.github.io/Barbeat/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://ichiroa.github.io/Barbeat/">
@@ -26,6 +26,7 @@
       <a href="#screen-colors">Screen colors</a>
       <a class="optional" href="#pulse">Beat pulse</a>
       <a class="optional" href="#kaleidoscope">Kaleidoscope</a>
+      <a class="optional" href="#song">Identify Song</a>
       <a class="optional" href="#start">Quick start</a>
       <a class="optional" href="#styles">Styles</a>
       <a class="optional" href="#settings">Settings</a>
@@ -48,7 +49,7 @@
       <a class="button primary" href="https://github.com/IchiroA/Barbeat/releases/latest">Download for Mac</a>
       <a class="button" href="https://github.com/IchiroA/Barbeat">View on GitHub</a>
     </div>
-    <p class="fine"><strong>New in 2.2:</strong> Screen colors and the kaleidoscope can <a href="#screen-colors">watch a camera or capture device</a> instead of the screen: a console or Apple TV on an HDMI capture device, a webcam, or your iPhone. <strong>New in 2.1:</strong> choose which edges of the screen glow, and the <a href="#kaleidoscope">kaleidoscope</a> now covers the whole screen, stays on its own desktop and keeps up with video underneath. <strong>New in 2.0:</strong> <a href="#pulse">the whole screen pulses with the beat</a>, the kaleidoscope show mode, effects locked to the song's tempo, and sharper voice detection.</p>
+    <p class="fine"><strong>New in 2.3:</strong> <a href="#song">Identify Song</a> names what's playing on a full-screen page with the cover and the details<span class="not-appstore">, and the lyrics in time with the music</span>; <strong>Now Playing</strong> keeps that page up like a visualizer. The <a href="#kaleidoscope">kaleidoscope</a> becomes a 3D tube you turn by dragging, and zooms out into a giant canvas on wide screens. The <a href="#settings">edge glow</a> gets a Neon frame and Comets. <strong>New in 2.2:</strong> Screen colors and the kaleidoscope can <a href="#screen-colors">watch a camera or capture device</a> instead of the screen: a console or Apple TV on an HDMI capture device, a webcam, or your iPhone.</p>
     <p class="fine">Free and open source · Apple Silicon (M1 or newer) · macOS 14.2 or later · Signed and notarized by Apple</p>
     <figure>
       <div class="shot glow"><img src="images/hero.jpg" alt="A concert stage lit magenta on the left, violet and blue in the middle and cyan on the right. Barbeat's bars in the menu bar take the same colors as the lights below them." width="2000" height="1292"></div>
@@ -158,9 +159,9 @@
   <section id="kaleidoscope">
     <div class="wrap">
       <div class="feature-head">
-        <span class="eyebrow gradient-text">New in 2.0 · Kaleidoscope</span>
+        <span class="eyebrow gradient-text">Kaleidoscope · in 3D since 2.3</span>
         <h2>Your screen, as a kaleidoscope.</h2>
-        <p class="lead">Click <strong>Start</strong> next to Kaleidoscope in the panel and whatever is on your screen, a concert, a music video, your desktop, becomes a kaleidoscope that turns with the tempo and zooms on every beat. It covers the whole screen, menu bar included (point at the top of the screen to bring the menu bar back), and Barbeat's edge glow spins in it too. Click anywhere or press Esc to stop.</p>
+        <p class="lead">Click <strong>Start</strong> next to Kaleidoscope in the panel and whatever is on your screen, a concert, a music video, your desktop, becomes a kaleidoscope that turns with the tempo and zooms on every beat. It covers the whole screen, menu bar included (point at the top of the screen to bring the menu bar back), and Barbeat's edge glow spins in it too. Drag it to turn it into a 3D tube, scroll or pinch to zoom, and click or press Esc to stop.</p>
       </div>
       <div class="trio">
         <figure>
@@ -177,10 +178,18 @@
         </figure>
       </div>
       <p class="muted" style="margin-top: 12px;">All three were made from a screenshot of Barbeat's Settings window.</p>
+      <figure style="margin-top: 28px;">
+        <div class="shot glow"><img src="images/kaleidoscope-tube.jpg" alt="The kaleidoscope as a 3D tube floating in the dark: violet, magenta and blue wedges cover its walls inside and out, and its open end faces up and to the right" width="1600" height="1000" loading="lazy"></div>
+        <figcaption><strong>3D tube</strong> (new in 2.3): drag the kaleidoscope and it rolls up into a tube you can turn any way. Looking straight in, it's the tunnel.</figcaption>
+      </figure>
       <div class="prose" style="margin-top: 22px;">
         <dl>
           <dt>Pattern and mirrors</dt>
-          <dd>Mirror, Crystal or Tunnel, with 6, 8, 10 or 12 mirrored wedges.</dd>
+          <dd>Mirror, Crystal or Tunnel, with 4 to 16 mirrored wedges.</dd>
+          <dt>3D tube</dt>
+          <dd>Drag it and the kaleidoscope becomes the walls of a tube floating in the dark, inside and out. Let go and it keeps turning the way you threw it, slowing to a gentle drift. Scroll or pinch to move closer or farther; <strong>R</strong> turns it back to face you and <strong>F</strong> switches between flat and the tube. A click without dragging still stops the show. Choose <strong>Flat</strong> or <strong>3D tube</strong> to start with under Settings › Kaleidoscope.</dd>
+          <dt>Zoom out and twist</dt>
+          <dd><strong>Zoom out</strong> shows much more of the pattern at once, like a giant canvas: on an ultrawide screen, such as a 32:9 monitor, you see the whole kaleidoscope instead of a slice through its middle. Scroll or pinch while it runs to do the same. <strong>Twist</strong> turns the wedges into a spiral.</dd>
           <dt>Colors, music flower and glow</dt>
           <dd><strong>Natural</strong>, <strong>Vivid</strong>, or tinted with <strong>Barbeat's colors</strong>. The music flower draws the spectrum as petals in Barbeat's colors, opening and closing with the sound, and a soft glow swells on every beat.</dd>
           <dt>Motion</dt>
@@ -193,10 +202,41 @@
         <div class="fact"><strong>Smooth</strong><span>60 frames a second (30 on battery), for about 5% of one processor core while it runs.</span></div>
       </div>
       <figure class="shot" style="margin-top: 28px;">
-        <img src="images/settings-kaleidoscope.jpg" alt="Settings › Kaleidoscope: Start Kaleidoscope, Mirror, Crystal or Tunnel, Natural, Vivid or Barbeat's colors, the music flower and glow checkboxes, 6 to 12 mirrors, Turning and Beat zoom sliders and Wander" width="1640" height="1402" loading="lazy">
+        <img src="images/settings-kaleidoscope.jpg" alt="Settings › Kaleidoscope: Start Kaleidoscope, Mirror, Crystal or Tunnel, Flat or 3D tube, Zoom out and Twist sliders, Natural, Vivid or Barbeat's colors, the music flower and glow checkboxes, 4 to 16 mirrors, Turning and Beat zoom sliders and Wander" width="1640" height="2016" loading="lazy">
       </figure>
       <figcaption>Settings › Kaleidoscope.</figcaption>
       <p class="note">The kaleidoscope mirrors the same picture as Screen colors: your screen (it needs Screen Recording, the same permission as Screen colors) or the camera or capture device chosen under <strong>What it watches</strong>, so a console or Apple TV on an HDMI capture device becomes the kaleidoscope. Copy-protected video looks black to every app, so it's black in the kaleidoscope too. With Reduce motion on, it turns slowly and doesn't zoom.</p>
+    </div>
+  </section>
+
+  <section id="song">
+    <div class="wrap">
+      <div class="feature-head">
+        <span class="eyebrow gradient-text">New in 2.3 · Identify Song</span>
+        <h2>What's this song? Ask the menu bar.</h2>
+        <p class="lead">Click <strong>Identify</strong> in the panel and Barbeat listens to what your Mac is playing, asks Shazam, and covers the screen with a page about the song: the cover, title, artist and album, when it came out, how long it is and who wrote it, with buttons for Apple Music, the music video and Shazam. Studio recordings usually come back in about 3 seconds.</p>
+      </div>
+      <figure>
+        <div class="shot glow"><img src="images/song-page.jpg" alt="The song page: a large cover on the left with a progress bar and the cover's colors below it; on the right the genres, the song title in large type, the artist and album, boxes for release date, length, songwriters and ISRC, buttons to open Apple Music, watch the video, see the lyrics, copy the link and open Shazam, live tiles for tempo, spectrum, voice and loudness, and earlier songs along the bottom" width="2000" height="1250" loading="lazy"></div>
+        <figcaption>The song page (this song is made up). Its colors come from the cover.</figcaption>
+      </figure>
+      <div class="prose" style="margin-top: 22px;">
+        <dl>
+          <dt>Live from Barbeat</dt>
+          <dd>The song's tempo from Barbeat's beat clock, its spectrum, whether someone's singing (with Voice on) and how loud each side is, all moving with the music, plus bars across the bottom. The progress bar follows the song from where Shazam matched it.</dd>
+          <dt>Colors from the cover</dt>
+          <dd>The page takes its colors from the album cover. <strong>Use in Barbeat</strong> makes them your Custom colors (and turns Screen colors off, so they show).</dd>
+          <dt class="not-appstore">Lyrics</dt>
+          <dd class="not-appstore"><strong>Lyrics</strong> swaps the details for the song's lyrics. When they're time-stamped they follow the music: the line being sung lights up as the rest glide by. They come from LRCLIB, a free community lyrics library, and only when you press the button. The Mac App Store version doesn't have lyrics.</dd>
+          <dt>Now Playing</dt>
+          <dd>Click the pin next to Identify, or <strong>Stay up</strong> on the page, and the page stays up like a visualizer. When a song ends, every 45 seconds, and when the music comes back after a pause, Barbeat checks what's playing and moves on to the next song by itself. Esc or a click closes it.</dd>
+        </dl>
+      </div>
+      <div class="facts">
+        <div class="fact"><strong>A fingerprint, not a recording</strong><span>Shazam's toolkit turns the sound into a fingerprint on your Mac. Only that goes to Apple, never the sound.</span></div>
+        <div class="fact"><strong>Found earlier</strong><span>The songs found since Barbeat started line the bottom of the page. They're never saved.</span></div>
+        <div class="fact"><strong>Best with studio recordings</strong><span>Live concert recordings often aren't in Shazam's catalog, so they may not be found.</span></div>
+      </div>
     </div>
   </section>
 
@@ -209,12 +249,12 @@
         <li><strong>Open it.</strong><p>macOS checks that you want to open an app from the internet: click Open. A small four-bar icon appears in the menu bar (Barbeat has no Dock icon), and a welcome window shows what it can do.</p></li>
         <li><strong>Allow system audio.</strong><p>macOS asks to let Barbeat record system audio: click Allow. Barbeat only listens so it can animate; nothing is recorded or saved.</p></li>
         <li><strong>Turn on Screen colors.</strong><p>Click <strong>Turn On Screen Colors</strong> in the welcome window (or flip its switch at the top of the panel). Barbeat explains what it reads, then macOS asks to let it record the screen: allow it, and if macOS offers Quit &amp; Reopen, click it.</p></li>
-        <li><strong>Play some music.</strong><p>Barbeat starts with stereo Center bars and a deep glow around the screen. Click the four-bar icon for quick controls, or <strong>Settings…</strong> for everything else. Changes apply instantly and are remembered. Then try <strong>Beat pulse</strong> and the <strong>Kaleidoscope</strong>, at the bottom of the panel.</p></li>
+        <li><strong>Play some music.</strong><p>Barbeat starts with stereo Center bars and a deep glow around the screen. Click the four-bar icon for quick controls, or <strong>Settings…</strong> for everything else. Changes apply instantly and are remembered. Then try <strong>Beat pulse</strong>, the <strong>Kaleidoscope</strong> and <strong>Identify Song</strong>, at the bottom of the panel.</p></li>
       </ol>
       <h3 id="requirements">What it needs</h3>
       <div class="facts">
         <div class="fact"><strong>A Mac with Apple Silicon</strong><span>M1 or newer, on macOS 14.2 Sonoma or later (Barbeat listens through Core Audio process taps, which arrived in 14.2). Developed and tested on an M2 Max; nothing in it needs more than an M1. Intel Macs aren't supported.</span></div>
-        <div class="fact"><strong>Permissions, asked when first used</strong><span>System audio recording to listen; Screen Recording for Screen colors and the kaleidoscope on the screen; Microphone for an audio input; Camera for a camera or capture device; Local Network for lights.</span></div>
+        <div class="fact"><strong>Permissions, asked when first used</strong><span>System audio recording to listen; Screen Recording for Screen colors and the kaleidoscope on the screen; Microphone for an audio input; Camera for a camera or capture device; Local Network for lights. Identify Song needs an internet connection, and no permission.</span></div>
         <div class="fact"><strong>Any camera macOS sees (optional)</strong><span>Webcams and HDMI capture devices that need no driver (UVC), such as an Elgato Cam Link or the common USB capture sticks; virtual cameras; or an iPhone XR or later with iOS 16 as a Continuity Camera.</span></div>
         <div class="fact"><strong>Lights (optional)</strong><span>A Philips Hue Bridge (the square v2 model) with an Entertainment area made in the Hue app, and WLED or other Art-Net devices on the same network.</span></div>
       </div>
@@ -245,9 +285,9 @@
     <div class="wrap">
       <span class="eyebrow gradient-text">Settings</span>
       <h2>The panel and Settings</h2>
-      <p class="lead">Click the four-bar icon in the menu bar for quick controls: the on/off switch, Screen colors, scenes, style, colors, brightness, Lights, Voice, Beat pulse and the Kaleidoscope. <strong>Settings…</strong> opens a window with everything else, one page per topic.</p>
+      <p class="lead">Click the four-bar icon in the menu bar for quick controls: the on/off switch, Screen colors, scenes, style, colors, brightness, Lights, Voice, Beat pulse, the Kaleidoscope and Identify Song. <strong>Settings…</strong> opens a window with everything else, one page per topic.</p>
       <div class="settings">
-        <div class="panel"><img src="images/panel.png" alt="The Barbeat panel: the on/off switch, the Screen colors card with the colors it sees, a Scenes button, ten styles, Brightness, then rows for Lights, Voice, Beat pulse and Kaleidoscope (with a Start button), Settings, Help, Support and Quit, and who made it" width="640" height="1570" loading="lazy"></div>
+        <div class="panel"><img src="images/panel.png" alt="The Barbeat panel: the on/off switch, the Screen colors card with the colors it sees, a Scenes button, ten styles, Brightness, then rows for Lights, Voice, Beat pulse, Kaleidoscope (with a Start button) and Identify Song (with the Now Playing pin and an Identify button), Settings, Help, Support and Quit, and who made it" width="640" height="1720" loading="lazy"></div>
         <div>
           <p class="group-title">Screen colors</p>
           <dl>
@@ -278,7 +318,9 @@
             <dt>Brightness, Opacity, Keep menu bar text readable</dt>
             <dd>How strong the colors are and how see-through the bars are. Keeping the text readable tones down colors bright enough to wash out the menu bar's own text and icons; the edge glow keeps its full colors.</dd>
             <dt>Screen edge glow</dt>
-            <dd>A soft glow around the edges of the screen. <strong>Depth</strong> sets how far it reaches in (up to a third of the screen). <strong>Sides</strong> picks which edges glow: left, top, right and bottom (the top one sits just below the menu bar).</dd>
+            <dd>A glow around the edges of the screen, in three looks: <strong>Soft</strong>, a haze brighter where the music is; <strong>Neon frame</strong>, a bright tube of light just inside the edges, like an LED strip; and <strong>Comets</strong>, lights that race up the sides and surge on every beat. <strong>Depth</strong> sets how far it reaches in (up to a third of the screen), <strong>Softness</strong> how gradually it fades, from a crisp edge to a mist, and <strong>Sides</strong> which edges glow (the top one sits just below the menu bar).</dd>
+            <dt>Edge glow colors</dt>
+            <dd>The bars' colors (Screen colors included), a palette of its own, or one color. <strong>Color by</strong> picks whether the place along the edge or the loudness sets each spot's color.</dd>
             <dt>Where it shows</dt>
             <dd>All displays or just the main one, and over full-screen apps: the edge glow on all four sides, plus the bars too if you turn on <strong>Menu bar visuals too</strong> (they step aside whenever you use the menu bar).</dd>
           </dl>
@@ -291,8 +333,8 @@
 
           <p class="group-title">Kaleidoscope</p>
           <dl>
-            <dt>Pattern, Colors, Mirrors, Motion</dt>
-            <dd>Start the <a href="#kaleidoscope">Kaleidoscope</a> and choose Mirror, Crystal or Tunnel, its colors, the music flower and glow, how many mirrors, how fast it turns and zooms, and whether it wanders across the screen.</dd>
+            <dt>Pattern, Shape, Size and twist, Colors, Mirrors, Motion</dt>
+            <dd>Start the <a href="#kaleidoscope">Kaleidoscope</a> and choose Mirror, Crystal or Tunnel, Flat or the 3D tube, how far it's zoomed out and how much it twists, its colors, the music flower and glow, how many mirrors, how fast it turns and zooms, and whether it wanders across the screen.</dd>
           </dl>
 
           <p class="group-title">General</p>
@@ -467,7 +509,15 @@
       </details>
       <details>
         <summary>How do I stop the kaleidoscope?</summary>
-        <div><p>Click anywhere on it, press Esc, or click <strong>Stop</strong> next to Kaleidoscope in the panel. If it doesn't start, allow Barbeat under Privacy &amp; Security › Screen &amp; System Audio Recording (the screen recording list), then try again.</p></div>
+        <div><p>Click anywhere on it without dragging, press Esc, or click <strong>Stop</strong> next to Kaleidoscope in the panel. Dragging turns it in 3D instead; press F to go back to flat. If it doesn't start, allow Barbeat under Privacy &amp; Security › Screen &amp; System Audio Recording (the screen recording list), then try again.</p></div>
+      </details>
+      <details>
+        <summary>Identify Song says No match</summary>
+        <div><p>Shazam knows studio recordings best: live concert recordings, DJ mixes and covers often aren't in its catalog. It listens to what Barbeat hears, so if <strong>Listen to</strong> is set to one app, play the song in that app. It also needs an internet connection. Try again a little later in the song, at a part with less talking over it.</p></div>
+      </details>
+      <details>
+        <summary>The song page won't go away</summary>
+        <div><p>That's <strong>Now Playing</strong>: it stays up and follows each new song. Press Esc or click anywhere but a button to close it, or click <strong>Staying up</strong> on the page so it fades out when the song ends.</p></div>
       </details>
       <details>
         <summary>The menu bar is hard to read</summary>
@@ -503,8 +553,8 @@
   <section id="privacy">
     <div class="wrap prose">
       <span class="eyebrow gradient-text">Privacy</span>
-      <h2>Nothing leaves your Mac</h2>
-      <p class="muted">Barbeat doesn't collect anything: no accounts, no analytics, no ads. Sound and screen frames are analyzed live in memory and never recorded, saved or sent; the kaleidoscope's frames go straight to the graphics chip and are thrown away. The only network traffic is to lights you set up yourself on your own network, and a once-a-day check for a newer version on GitHub, which you can turn off. Voices are found on your Mac with Apple's built-in sound recognizer. Read the full <a href="privacy.html">privacy policy</a>.</p>
+      <h2>Your music stays on your Mac</h2>
+      <p class="muted">Barbeat doesn't collect anything: no accounts, no analytics, no ads. Sound and screen frames are analyzed live in memory and never recorded, saved or sent; the kaleidoscope's frames go straight to the graphics chip and are thrown away. The only network traffic is to lights you set up yourself on your own network, a once-a-day check for a newer version on GitHub (which you can turn off), and, only when you use Identify Song, a fingerprint of the sound to Apple's Shazam service and the song's cover from Apple<span class="not-appstore">, plus the song's name to LRCLIB when you ask for its lyrics</span>. Voices are found on your Mac with Apple's built-in sound recognizer. Read the full <a href="privacy.html">privacy policy</a>.</p>
     </div>
   </section>
 

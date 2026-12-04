@@ -7,13 +7,18 @@ driven by whatever your Mac is playing.
 
 - **Screen colors**: the menu bar, the glow around the screen and your lights take their colors from what you're
   watching, like a TV's backlight. Stage beams and lasers spill out of the screen, into your room too.
-- **Ten styles**, a screen edge glow, palettes or your own colors, and narrower bars on ultrawide screens.
+- **Ten styles**, a screen edge glow (Soft, Neon frame or Comets, new in 2.3), palettes or your own colors, and
+  narrower bars on ultrawide screens.
 - **Scenes**: almost every setting in one click, switching on their own when an app plays or you're on a call, and
   exported as JSON files to back up or share with friends.
 - **Beat pulse** (new in 2.0): the whole screen pulses on every beat: a glow from the edges you choose, a wash of
   color, or the display's brightness itself, locked to the song's tempo like a DJ app's beat grid.
 - **Kaleidoscope** (new in 2.0): a show mode that turns your screen into a kaleidoscope (Mirror, Crystal or Tunnel)
-  that turns with the tempo, zooms on every beat and opens a flower of the music's spectrum.
+  that turns with the tempo, zooms on every beat and opens a flower of the music's spectrum. New in 2.3: drag it
+  into a 3D tube you can spin, zoom out into a giant canvas on ultrawide screens, and twist it into a spiral.
+- **Identify Song** (new in 2.3): asks Shazam what's playing and shows a full-screen page about the song: cover,
+  details, links, colors from the cover, live tempo and spectrum, and synced lyrics (GitHub version). **Now Playing**
+  keeps the page up like a visualizer and follows each new song.
 - **Any picture** (new in 2.2): Screen colors and the kaleidoscope can watch a camera or capture device instead of
   the screen: an HDMI capture device with a game console, Apple TV or Blu-ray player on it, a webcam, a virtual
   camera, or your iPhone.
@@ -38,12 +43,12 @@ Needs a Mac with Apple Silicon (M1 or newer) and macOS 14.2 or later.
 | --- | --- |
 | Mac | Any Mac with Apple Silicon: M1 or newer. Developed and tested on an M2 Max; nothing in Barbeat needs more than an M1 (the heaviest work, boiling a frame down to colors, takes under half a millisecond). Intel Macs aren't supported: the download is Apple Silicon only. |
 | macOS | 14.2 Sonoma or later. Barbeat listens through Core Audio process taps, which arrived in 14.2. |
-| Permissions | Asked one at a time, when first used: system audio recording to listen; Screen Recording for Screen colors and the kaleidoscope on the screen; Microphone for an audio input; Camera for a camera or capture device; Local Network for lights. |
+| Permissions | Asked one at a time, when first used: system audio recording to listen; Screen Recording for Screen colors and the kaleidoscope on the screen; Microphone for an audio input; Camera for a camera or capture device; Local Network for lights. Identify Song needs an internet connection and no permission. |
 | Camera or capture device (optional) | Anything macOS shows as a camera without a driver (UVC): webcams, HDMI capture devices such as an Elgato Cam Link or the common USB capture sticks, virtual cameras, or an iPhone XR or later with iOS 16 as a Continuity Camera. |
 | Lights (optional) | A Philips Hue Bridge (the square v2 model) with an Entertainment area made in the Hue app, and/or WLED or other Art-Net devices on the same network. |
 
 **Guide:** [ichiroa.github.io/Barbeat](https://ichiroa.github.io/Barbeat/) has a quick start, every setting, Scenes, Voice,
-Lights setup, `barbeat://` links, help and the [privacy policy](https://ichiroa.github.io/Barbeat/privacy.html). It's built from the `docs` folder.
+Identify Song, Lights setup, `barbeat://` links, help and the [privacy policy](https://ichiroa.github.io/Barbeat/privacy.html). It's built from the `docs` folder.
 
 ## What it does
 
@@ -61,6 +66,15 @@ Lights setup, `barbeat://` links, help and the [privacy policy](https://ichiroa.
   waveform) and **Sparks** (particles bursting out of the notch on every beat).
 - **Screen edge glow**: an optional ambient glow along the edges of the screen, combinable with any style. **Sides**
   picks which edges glow (left, top, right, bottom; all on by default; the top one sits just below the menu bar). **Depth** sets how far it reaches into the screen (16–480 pt, at most a third of the screen). **Wallpaper** colors pick a palette from your desktop picture.
+  **Look** (v2.3, `EdgeGlow.swift`, `frameAt` in Shaders.swift): **Soft** (the original haze), **Neon frame** (a
+  rounded-rectangle tube of light 6 pt inside the edges, brighter and thicker where its bands are loud) or **Comets**
+  (two a side, rising from the bottom middle over the top corners; on the beat clock each beat moves them an eighth
+  of a lap). Neon and Comets are drawn in screen space: every edge window gets its screen's glow area
+  (`edgeFrame`) and draws its part, each half of the line is five pieces (bottom, corner, side, corner, top)
+  combined with a power-4 sum so they meet without seams, and light-beam spill is worked out for every edge at each
+  pixel. **Softness** (0–1; 0.5 is the original falloff) goes from a crisp edge to a mist. **Edge glow colors**:
+  the bars' colors, a palette of its own (Screen colors stay with the bars) or one color, colored by place along the
+  edge or by loudness. All of it is saved in Scenes under Brightness and glow.
 - **Custom** colors: four color blocks with an in-panel picker (hue / saturation / brightness, quick picks, hex),
   colored by frequency or by bar height, Shuffle, From Wallpaper, and four preset slots. **Customize** copies any
   built-in palette into Custom. **Color drift** slowly turns any palette around the color wheel.
@@ -160,7 +174,7 @@ Lights setup, `barbeat://` links, help and the [privacy policy](https://ichiroa.
 - **Kaleidoscope** (`Kaleidoscope.swift`; Start and Options… in the panel, its own Settings page): a show mode. It
   captures the screen the pointer is on with ScreenCaptureKit (half the screen's pixels, 60 frames a second, 30 on
   battery; below the menu bar, and everything but its own window, so Barbeat's edge glow spins along), mirrors it
-  into 6–12 wedges in a Metal shader and draws that in a window over the whole screen, menu bar included (status bar
+  into 4–16 wedges in a Metal shader and draws that in a window over the whole screen, menu bar included (status bar
   level + 1). Pointing at the top of the screen drops it under the menu bar until the pointer leaves the bar and no
   menu is open, as in a full-screen app. The window is on the desktop it was started on (`.managed`, not on all
   spaces); while another desktop shows it rests (capture stopped, nothing drawn) and picks up when it's back. It is
@@ -175,14 +189,35 @@ Lights setup, `barbeat://` links, help and the [privacy policy](https://ichiroa.
   tinted with Barbeat's palette; a music flower (32 spectrum bands as petals in Barbeat's colors) and a glow (a
   mipmapped copy of the frame) that swells on the beat. With a steady tempo it turns one wedge per bar at the middle
   setting and zooms on every beat; its middle can wander across the screen. Click
-  anywhere or press Esc to stop (or Stop in the panel). Needs Screen Recording; frames go straight to the GPU.
+  anywhere (without dragging) or press Esc to stop (or Stop in the panel). Needs Screen Recording; frames go straight to the GPU.
   Options live in `kaleidoscope.*`; whether it's running is never saved. About 5% of a core more while it runs.
+  **3D tube** (v2.3): `tubeAt` ray-traces an open cylinder (radius 1, length 7) whose walls, inside and out, are the
+  kaleidoscope rolled up (around it the wedges, along it the distance from the middle); looking straight in, it
+  matches the tunnel. Dragging more than 4 pt turns it (a flat one becomes the tube, eased over a quarter second);
+  let go and it keeps the drag's speed, slowing to a drift tied to Turning. The camera sits at the tube's open end
+  while it faces you and pulls back as it turns side-on (`tubeDistance`). Scroll or pinch: nearer or farther (tube)
+  or **Zoom out** (flat, 0.5–4×, `kaleidoscope.zoom`). **Twist** (`kaleidoscope.twist`) spirals the wedges. R turns
+  the tube back to face you, F switches flat and tube. Mirrors: 4, 6, 8, 10, 12 or 16.
+- **Identify Song** (v2.3, `SongIdentifier.swift`, page in `SongPage.swift`; the panel's Identify Song row): feeds
+  what the tap already hears (from the ring buffer, nothing new is captured) to ShazamKit for up to 20 s and stops at
+  the first match; only the signature goes to Apple. The app ID needs the ShazamKit App Service (enabled for
+  `com.ia.MenuBarEQ`; Developer ID signing works without a provisioning profile). A match fills a full-screen page
+  (an `NSPanel` at status bar level + 1, drawn for 1440 × 900 and scaled to the screen with every size multiplied,
+  so text stays sharp): the cover (downloaded from Apple, with up to five vivid colors picked from it), title,
+  artist, album and year, release date, length, composer and ISRC from MusicKit, Apple Music / video / Shazam
+  links, **Use in Barbeat** (the cover's colors as the Custom palette), live tiles (beat clock tempo, spectrum,
+  voice, loudness, filled by the render loop through `SongPageLive`) and the songs found this session (in memory
+  only). Esc or a click outside the buttons closes it; it fades out when the song ends. **Now Playing** (the pin,
+  or Stay up on the page) keeps it up and checks again when the song ends, every 45 s, 20 s after a miss and when
+  sound returns after 3 s of quiet, showing the last song meanwhile. **Lyrics** (`Lyrics.swift`, GitHub build
+  only): LRCLIB's `/api/get`, then `/api/search` preferring synced lyrics of the song's length, only when Lyrics is
+  pressed; synced lyrics scroll with the song's position (the match offset plus the time since).
 - **Updates**: about once a day (and from "Check for Updates…" in the panel footer) Barbeat reads
   `api.github.com/repos/IchiroA/Barbeat/releases/latest`, compares the tag (`v1.11` → 1.11) with its own version,
   and offers it. Update downloads the release's `Barbeat*.zip`, unzips it next to the app, and installs it only if it
   is signed by the same Developer ID team as the running copy (read from its own signature), has the bundle ID
   `com.ia.MenuBarEQ` and is notarized and has the offered version; then it quits (handing the lights back) and reopens. So a release must
-  be tagged `vX.Y` with the notarized zip attached. A Mac App Store build must leave this out.
+  be tagged `vX.Y` with the notarized zip attached. The Mac App Store build leaves it out (see below).
 - **Ultrawide screens**: the analyzer has at most 128 bands, so on a screen wider than 16:9 (a 32:9 Samsung G9, say)
   the Bars, Center and LED styles keep the bar width they'd have on a 16:9 screen of the same height and draw extra
   bars in between, following a smooth curve through the neighbouring bands (never above or below them). It's done
@@ -257,9 +292,24 @@ of `scripts/release.sh`), the app is signed, notarized by Apple and opens on any
 warnings. Without them, the zip is ad-hoc signed and friends approve it once under
 System Settings › Privacy & Security › Open Anyway.
 
-`./scripts/sandbox-test.sh` builds "Barbeat Sandbox Test.app": the same app running in the App Sandbox (required for
-the Mac App Store) under its own bundle ID. Tested 2026-10-26: system audio capture, GPU drawing, edge glow and
-wallpaper colors all work sandboxed.
+### Mac App Store build
+
+The Swift flag `APP_STORE` makes the Mac App Store version from the same source: the GitHub updater is compiled
+out, the "♥ Support" link becomes "♥ Tip Jar" (a small StoreKit 2 tip jar of three consumable in-app purchases,
+whose product IDs are in `Sources/MenuBarEQ/TipJar.swift`), the song page's lyrics (LRCLIB) are compiled out, and
+the app runs in the App Sandbox with `Resources/Sandbox.entitlements`. Builds without the flag (`scripts/build.sh`, `scripts/release.sh`) don't change.
+
+- `./scripts/appstore-build.sh` archives it with Xcode (`scripts/appstore/Barbeat.xcodeproj`, which compiles
+  `Sources/MenuBarEQ` as it is) and exports a `.pkg` signed for App Store Connect. Its header lists the one-time
+  certificate, App ID and provisioning profile setup, and how to upload. `--unsigned` only checks that it builds.
+- `./scripts/appstore-build.sh --test-tips` runs the tip jar against StoreKit's local testing
+  (`scripts/appstore/Barbeat.storekit`): no App Store account needed. Opening the Xcode project and running it
+  does the same by hand. The Debug build uses its own bundle ID, `com.ia.MenuBarEQ.appstoredebug`.
+- `./scripts/sandbox-test.sh` builds "Barbeat Sandbox Test.app": the App Store build, sandboxed, under its own bundle
+  ID. Tested 2026-11-22: system audio capture, Screen colors (screen and camera), the kaleidoscope, Art-Net output
+  and search, scene export and import, and reading system desktop pictures all work sandboxed. A desktop picture
+  outside the system folders (your own photo) can't be read in the sandbox, so the Wallpaper colors fall back to the
+  accent color there.
 
 The icon is drawn by `scripts/make-icon.swift` (`swift scripts/make-icon.swift` regenerates `Resources/AppIcon.icns`).
 
@@ -286,9 +336,13 @@ The icon is drawn by `scripts/make-icon.swift` (`swift scripts/make-icon.swift` 
 | `--voice-demo` | A made-up singer (phrases, words, a wandering melody) drives the Voice effects, without music |
 | `--voice-snapshot out.png` | Renders the Voice window offscreen and saves it, then quits |
 | `--pulse-snapshot out.png` | Draws the beat pulse's edge glow (on the saved sides) and whole-screen wash over a grey screen, then quits |
-| `--kaleidoscope-image picture.png out.png [mirrors] [mirror\|crystal\|tunnel]` | Draws the kaleidoscope of a picture offscreen (no screen capture), then quits |
+| `--kaleidoscope-image picture.png out.png [mirrors] [mirror\|crystal\|tunnel]` | Draws the kaleidoscope of a picture offscreen (no screen capture) at 1280×800 (times `--snapshot-scale`), then quits; `--k-tube --k-yaw A --k-pitch B --k-near N` draws the 3D tube, `--k-zoom Z` and `--k-twist T` the zoom and twist, `--k-size WxH` another screen shape (1280x360 for 32:9) |
 | `--kaleidoscope-start` | Starts the kaleidoscope a second after launch, only if Screen Recording is already allowed |
-| `--snapshot-delay N` | With `--settings-snapshot`: waits N seconds instead of 2.5 (say, for the beat clock to lock on in demo mode) |
+| `--snapshot-delay N` | With `--settings-snapshot` or `--song-snapshot`: waits N seconds instead of 2.5 or 3 (say, for the beat clock to lock on in demo mode) |
+| `--identify [N]` | Asks Shazam what's playing N seconds after launch (3 by default) and prints what came back; `--identify-catalog file.shazamcatalog` matches against a local catalog instead |
+| `--demo-file song.mp3 [start]` | With `--demo`, plays a minute of that file (from `start` seconds, looping) into Barbeat instead of the made-up music, without listening to the Mac |
+| `--song-snapshot out.png [found\|listening\|notfound\|failed\|waiting]` | Draws the song page offscreen (1440×900, or `--song-size WxH`) with a made-up song (`--song-art picture` for its cover), then quits; with `--identify` it draws what the real lookup found; `--song-lyrics` opens it on the lyrics, `--song-stay-up` as Now Playing |
+| `--song-page` | With `--identify`, opens the song page the way the panel's Identify button does (`--song-stay-up` for Now Playing; `--song-recheck N` checks every N seconds instead of 45) |
 | `--update-test` | Checks for an update now, downloads and verifies it, prints what happened and quits (never installs or shows a dialog) |
 | `--update-feed URL` | Reads that JSON instead of GitHub's latest release (to test the updater) |
 | `--settings-snapshot out.png [page]` | Renders the Settings window offscreen at that page (screen, scenes, look, sound, glow, lights, voice, general), then quits; `--scenes-expand` opens the first scene's details |
@@ -301,6 +355,8 @@ The icon is drawn by `scripts/make-icon.swift` (`swift scripts/make-icon.swift` 
 | `--icon-snapshot out.png` | Renders three menu bar icon samples, then quits |
 | `--bar-columns N` | Draws N bar columns per band, as on a screen N times wider than 16:9 (to test in-between bars on any screen) |
 | `--screen-video clip.mp4` | Screen colors play that video's frames instead of the screen, looping, 15 a second (no permission needed); `--verbose` prints each frame's light beams |
+| `--artnet-search` | Looks for Art-Net devices on the network at launch and prints what answered |
+| `--tipjar-snapshot out.png` | App Store build only: renders the tip jar offscreen, then quits; `--tipjar-preview` fills in made-up prices |
 | `--picture screen\|camera:<unique id>` | Watches that instead of the saved choice (`--verbose` lists the cameras and their IDs, and prints frames per 5 s while one is read); asks for camera access itself |
 
 Example: `"build/Barbeat.app/Contents/MacOS/Barbeat" --demo --snapshot /tmp/eq.png`
@@ -341,3 +397,7 @@ or under 3 flashes a second. The tuning constants are at the top of `Sources/Men
 | `Lights/ArtNet.swift` | Art-Net packets, DMX layout, node search, WLED detection, output |
 | `Lights/LightSettings.swift`, `Lights/LightsView.swift` | Light settings and Keychain, the Lights window and panel row |
 | `ScreenColors.swift` | Screen colors: ScreenCaptureKit streams per display (or one app's window), frame analysis, smoothing |
+| `EdgeGlow.swift` | The edge glow's looks, colors and the comets' beat-locked motion |
+| `SongIdentifier.swift` | Identify Song: ShazamKit lookups from the tap's samples, the song's details, the panel row |
+| `SongPage.swift` | The full-screen song page and Now Playing: window, cover and its colors, live tiles, history, snapshots |
+| `Lyrics.swift` | Lyrics from LRCLIB for the song page (GitHub build only) |

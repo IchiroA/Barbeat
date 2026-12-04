@@ -73,6 +73,13 @@ final class OverlayController: NSObject {
 
     func start() {
         tap.onEvent = { [weak self] event in self?.handle(event) }
+        // "Identify song" listens to the same samples as the bars.
+        SongIdentifier.shared.audio = { [weak self] in
+            guard let self else { return nil }
+            if let demo = self.demo { return (self.tap.ring, demo.sampleRate) }
+            guard self.tap.isCapturing else { return nil }
+            return (self.tap.ring, self.tap.sampleRate)
+        }
         tap.source = currentSource()
         settings.$audioSource.combineLatest(settings.$sourceAppID, settings.$sourceDeviceUID)
             .dropFirst()
@@ -352,7 +359,7 @@ final class OverlayController: NSObject {
         // Screen-edge glow: windows along the chosen edges of each screen (the top one just below the menu bar),
         // as deep as the setting. The side windows run between the bottom and top ones, which draw the corners
         // themselves; without a bottom or top window the sides run all the way down or up.
-        var edgeFrames: [(edge: Int, frame: NSRect, run: CGFloat)] = []
+        var edgeFrames: [(edge: Int, frame: NSRect, run: CGFloat, outer: NSRect)] = []
         let sides = settings.edgeGlowSides
         if settings.edgeGlow {
             for (screen, plan) in plans {
@@ -365,17 +372,19 @@ final class OverlayController: NSObject {
                 let sideHeight = max(1, sideTop - sideBottom)
                 // The sides' bands run on through the top corners, up to the menu bar.
                 let run = top - sideBottom
+                // What the neon frame and the comets run around: the screen up to the menu bar.
+                let outer = NSRect(x: f.minX, y: f.minY, width: f.width, height: top - f.minY)
                 if sides.contains(.left) {
-                    edgeFrames.append((1, NSRect(x: f.minX, y: sideBottom, width: thickness, height: sideHeight), run))
+                    edgeFrames.append((1, NSRect(x: f.minX, y: sideBottom, width: thickness, height: sideHeight), run, outer))
                 }
                 if sides.contains(.right) {
-                    edgeFrames.append((2, NSRect(x: f.maxX - thickness, y: sideBottom, width: thickness, height: sideHeight), run))
+                    edgeFrames.append((2, NSRect(x: f.maxX - thickness, y: sideBottom, width: thickness, height: sideHeight), run, outer))
                 }
                 if sides.contains(.bottom) {
-                    edgeFrames.append((3, NSRect(x: f.minX, y: f.minY, width: f.width, height: thickness), run))
+                    edgeFrames.append((3, NSRect(x: f.minX, y: f.minY, width: f.width, height: thickness), run, outer))
                 }
                 if sides.contains(.top) {
-                    edgeFrames.append((4, NSRect(x: f.minX, y: top - thickness, width: f.width, height: thickness), run))
+                    edgeFrames.append((4, NSRect(x: f.minX, y: top - thickness, width: f.width, height: thickness), run, outer))
                 }
             }
         }
@@ -390,6 +399,7 @@ final class OverlayController: NSObject {
             window.setFrame(target.frame, display: false)
             window.eqView.edgeRun = target.run
             window.eqView.edgeSides = sides
+            window.eqView.edgeFrame = target.outer.offsetBy(dx: -target.frame.minX, dy: -target.frame.minY)
             window.eqView.analyzer = analyzer
             window.orderFrontRegardless()
         }
@@ -534,6 +544,10 @@ final class OverlayController: NSObject {
 
         let fresh = ring.secondsSinceLastWrite < 0.3
         let style = settings.style
+        // Comets ride the beat clock.
+        let comets = settings.edgeGlow && settings.edgeGlowLook == .comets
+        // The song page shows the tempo, spectrum, voice and loudness live.
+        let songPage = SongPage.shared.wantsLive
         let stereoStrip = style.alwaysStereo || settings.layout == .stereo
         analyzer.process(
             ring: fresh ? ring : nil,
@@ -545,7 +559,7 @@ final class OverlayController: NSObject {
                 autoLevel: settings.autoLevel,
                 // VU only needs the raw left/right levels; the lights use both mid and left/right.
                 mono: (!stereoStrip && style != .vu) || lights.isActive || lights.previewWanted || pulseSettings.enabled
-                    || kaleidoscope.running,
+                    || kaleidoscope.running || comets || songPage,
                 stereo: (stereoStrip && style != .vu) || settings.edgeGlow || lights.isActive || lights.previewWanted,
                 scope: style == .scope,
                 lowGainDb: Float(settings.lowGain),
@@ -569,9 +583,22 @@ final class OverlayController: NSObject {
         let colors = FrameColors.current(settings: settings, display: NSScreen.screens.first?.displayID, time: CACurrentMediaTime())
         lights.tick(analyzer: analyzer, sound: fresh ? analyzer.rms : 0, dt: dt, colors: colors,
                     stereoLayout: stereoStrip, voice: VoiceFrame.current, voiceOn: voiceSettings.enabled || voice.demo)
-        if pulseSettings.enabled || kaleidoscope.running {
+        if pulseSettings.enabled || kaleidoscope.running || comets || songPage {
             beatClock.update(levels: analyzer.mid.levels, playing: fresh && analyzer.rms > 0.0005, dt: dt)
             TempoMonitor.shared.update(beatClock, now: lastStep)
+        }
+        if songPage {
+            let voiceOn = voiceSettings.enabled || voice.demo
+            SongPageLive.shared.update(levels: analyzer.mid.levels, meterLeft: analyzer.meterLeft,
+                                       meterRight: analyzer.meterRight, tempo: beatClock,
+                                       voice: voiceOn ? voice.presence : 0, voiceLevel: voiceOn ? voice.level : 0)
+        }
+        if comets {
+            EdgeGlowMotion.shared.update(tempo: beatClock, loudness: max(analyzer.meterLeft, analyzer.meterRight), dt: dt)
+            if verbose, Int(lastStep / 2) != Int((lastStep - dt) / 2) {
+                print(String(format: "comets: tempo %.0f BPM, sure %.2f, lap %.3f",
+                             beatClock.bpm, beatClock.confidence, EdgeGlowMotion.shared.progress))
+            }
         }
         pulse.tick(analyzer: analyzer, sound: fresh ? analyzer.rms : 0, colors: colors, tempo: beatClock, dt: dt)
         kaleidoscope.tick(analyzer: analyzer, sound: fresh ? analyzer.rms : 0, colors: colors, tempo: beatClock, dt: dt)

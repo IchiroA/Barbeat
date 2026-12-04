@@ -43,6 +43,26 @@ enum KaleidoscopePattern: String, CaseIterable, Identifiable {
     }
 }
 
+/// The kaleidoscope's shape: flat on the screen, or a tube in 3D.
+enum KaleidoscopeShape: String, CaseIterable, Identifiable {
+    case flat, tube
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .flat: return "Flat"
+        case .tube: return "3D tube"
+        }
+    }
+
+    var help: String {
+        switch self {
+        case .flat: return "Fills the screen. Drag it while it runs to turn it into a 3D tube."
+        case .tube: return "The kaleidoscope becomes the walls of a tube floating in the dark. Drag to turn it; scroll or pinch to move closer or farther."
+        }
+    }
+}
+
 /// How the kaleidoscope's colors look.
 enum KaleidoscopeColors: String, CaseIterable, Identifiable {
     case natural, vivid, barbeat
@@ -76,21 +96,31 @@ final class KaleidoscopeSettings: ObservableObject {
     @Published var beatZoom: Double { didSet { defaults.set(beatZoom, forKey: Key.beatZoom) } }
     /// The middle of the pattern drifts slowly across the screen, so the picture keeps changing.
     @Published var wander: Bool { didSet { defaults.set(wander, forKey: Key.wander) } }
+    /// Flat, or a 3D tube to turn by dragging.
+    @Published var shape: KaleidoscopeShape { didSet { defaults.set(shape.rawValue, forKey: Key.shape) } }
+    /// How far out the pattern is seen (flat): 1 as before, up to 4 for a huge canvas (an ultrawide screen shows
+    /// much more of it), down to 0.5 for close up.
+    @Published var zoom: Double { didSet { defaults.set(zoom, forKey: Key.zoom) } }
+    /// Spirals the wedges: -1...1, 0 straight.
+    @Published var twist: Double { didSet { defaults.set(twist, forKey: Key.twist) } }
 
-    static let segmentChoices = [6, 8, 10, 12]
+    static let segmentChoices = [4, 6, 8, 10, 12, 16]
+    static let zoomRange = 0.5...4.0
 
-    var summary: String { "\(pattern.title) · \(segments) mirrors" }
+    var summary: String { "\(pattern.title)\(shape == .tube ? " tube" : "") · \(segments) mirrors" }
 
     private enum Key {
         static let segments = "kaleidoscope.segments", spin = "kaleidoscope.spin", beatZoom = "kaleidoscope.beatZoom"
         static let wander = "kaleidoscope.wander", pattern = "kaleidoscope.pattern", colors = "kaleidoscope.colors"
         static let flower = "kaleidoscope.flower", glow = "kaleidoscope.glow"
+        static let shape = "kaleidoscope.shape", zoom = "kaleidoscope.zoom", twist = "kaleidoscope.twist"
     }
 
     private init() {
         defaults.register(defaults: [
             Key.segments: 8, Key.spin: 0.5, Key.beatZoom: 0.5, Key.wander: true, Key.pattern: KaleidoscopePattern.crystal.rawValue,
             Key.colors: KaleidoscopeColors.vivid.rawValue, Key.flower: true, Key.glow: true,
+            Key.shape: KaleidoscopeShape.flat.rawValue, Key.zoom: 1.0, Key.twist: 0.0,
         ])
         let saved = defaults.integer(forKey: Key.segments)
         segments = Self.segmentChoices.contains(saved) ? saved : 8
@@ -101,6 +131,9 @@ final class KaleidoscopeSettings: ObservableObject {
         colors = KaleidoscopeColors(rawValue: defaults.string(forKey: Key.colors) ?? "") ?? .vivid
         flower = defaults.bool(forKey: Key.flower)
         glow = defaults.bool(forKey: Key.glow)
+        shape = KaleidoscopeShape(rawValue: defaults.string(forKey: Key.shape) ?? "") ?? .flat
+        zoom = min(Self.zoomRange.upperBound, max(Self.zoomRange.lowerBound, defaults.double(forKey: Key.zoom)))
+        twist = min(1, max(-1, defaults.double(forKey: Key.twist)))
     }
 }
 
@@ -137,6 +170,12 @@ final class KaleidoscopeRenderer {
         var glow: Float = 1
         var travel: Float = 0        // how far the tunnel has flowed
         var fold: Float = 0          // the crystal's fold angle (moves with the music)
+        var shape: Float = 0         // 0 flat ... 1 3D tube (in between while it changes)
+        var scale: Float = 1         // the Zoom setting: above 1 shows more of the pattern
+        var twist: Float = 0         // spirals the wedges, -1...1
+        var distance: Float = 16     // the tube: how far the viewer is from its middle
+        var yaw: Float = 0           // the tube: how it's turned (radians), around the vertical
+        var pitch: Float = 0         // and around the horizontal
         var padding: Float = 0
     }
 
@@ -155,7 +194,7 @@ final class KaleidoscopeRenderer {
     struct KParams {
         float aspect; float segments; float rotation; float zoom; float2 center; float sourceAspect; float fade;
         float pattern; float time; float beat; float vivid; float tint; float flower; float glow; float travel;
-        float fold; float padding;
+        float fold; float shape; float scale; float twist; float distance; float yaw; float pitch; float padding;
     };
 
     vertex KOut kaleido_vertex(uint vid [[vertex_id]]) {
@@ -175,42 +214,40 @@ final class KaleidoscopeRenderer {
         return mix(palette[i].rgb, palette[i + 1].rgb, t - float(i));
     }
 
-    fragment float4 kaleido_fragment(KOut in [[stage_in]], texture2d<float> picture [[texture(0)]],
-                                     constant KParams &p [[buffer(0)]], constant float4 *palette [[buffer(1)]],
-                                     constant float *bands [[buffer(2)]]) {
-        constexpr sampler s(address::mirrored_repeat, filter::linear, mip_filter::linear);
-        // Around the middle of the screen, in screen heights.
-        float2 q = in.uv - 0.5;
-        q.x *= p.aspect;
-        float r = length(q);
-        float wedge = 2.0 * M_PI_F / p.segments;
-        float a = atan2(q.y, q.x) + p.rotation;
-        a = a - wedge * floor(a / wedge);          // into one wedge
-        if (a > wedge * 0.5) a = wedge - a;        // every other wedge mirrored
-        float across = a / (wedge * 0.5);          // 0 at one mirror, 1 at the other
+    // An angle folded into one mirrored wedge: the folded angle, and 0...1 across the wedge.
+    static float2 foldWedge(float angle, float wedge) {
+        float a = angle - wedge * floor(angle / wedge);
+        if (a > wedge * 0.5) a = wedge - a;            // every other wedge mirrored
+        return float2(a, a / (wedge * 0.5));
+    }
 
-        float2 k;
+    // Where in the picture a pattern point comes from: `a` its folded angle, `r` its distance from the middle.
+    static float2 patternAt(constant KParams &p, float a, float r, float across) {
         if (p.pattern < 0.5) {
             // Mirror.
-            k = float2(cos(a), sin(a)) * r / p.zoom;
-        } else if (p.pattern < 1.5) {
+            return float2(cos(a), sin(a)) * r / p.zoom;
+        }
+        if (p.pattern < 1.5) {
             // Crystal: fold the wedge onto itself a few times, turning a little each time.
-            k = float2(cos(a), sin(a)) * r / p.zoom * 1.6;
+            float2 k = float2(cos(a), sin(a)) * r / p.zoom * 1.6;
             for (int i = 0; i < 4; i++) {
                 k = abs(k) - float2(0.22, 0.12);
                 k = rotate(k, p.fold + 0.35 * float(i));
                 k *= 1.12;
             }
-            k *= 0.55;
-        } else {
-            // Tunnel: distance from the middle becomes depth, flowing outward.
-            float depth = log(max(r, 0.002)) / p.zoom;
-            k = float2(depth * 1.1 - p.travel, (across - 0.5) * 0.9);
+            return k * 0.55;
         }
+        // Tunnel: distance from the middle becomes depth, flowing outward.
+        float depth = log(max(r, 0.002)) / p.zoom;
+        return float2(depth * 1.1 - p.travel, (across - 0.5) * 0.9);
+    }
+
+    // The picture at pattern point k, with the glow, vivid colors and Barbeat's colors; `light` gets its brightness.
+    static float3 pictureAt(texture2d<float> picture, sampler s, constant KParams &p, constant float4 *palette,
+                            float2 k, float r, float across, thread float &light) {
         // Back into the captured picture, around `center`, keeping its proportions.
         float2 uv = p.center + float2(k.x / p.sourceAspect, k.y);
         float3 c = picture.sample(s, uv).rgb;
-
         // Glow: a blurred copy (a smaller version of the frame) added on top, more on the beat.
         if (p.glow > 0) {
             float3 soft = picture.sample(s, uv, level(4.5)).rgb;
@@ -225,6 +262,23 @@ final class KaleidoscopeRenderer {
             float3 tinted = paletteAt(palette, fract(r * 0.9 - p.time * 0.05 + across * 0.25)) * (0.25 + 1.3 * l);
             c = mix(c, tinted, p.tint * 0.6);
         }
+        light = l;
+        return c;
+    }
+
+    // Flat: the kaleidoscope across the screen.
+    static float3 flatAt(float2 uv, texture2d<float> picture, sampler s, constant KParams &p, constant float4 *palette,
+                         constant float *bands) {
+        // Around the middle of the screen, in screen heights (times the Zoom setting).
+        float2 q = uv - 0.5;
+        q.x *= p.aspect;
+        float r = length(q) * p.scale;
+        float wedge = 2.0 * M_PI_F / p.segments;
+        // Twist turns each ring a little more than the one inside it, into a spiral.
+        float2 f = foldWedge(atan2(q.y, q.x) + p.rotation + p.twist * 0.9 * log(max(r, 0.01)), wedge);
+        float across = f.y;
+        float light;
+        float3 c = pictureAt(picture, s, p, palette, patternAt(p, f.x, r, across), r, across, light);
         // The flower: each wedge holds the spectrum, bass at the mirror line, treble at the other; each band's
         // petal edge sits further out the louder it is.
         if (p.flower > 0) {
@@ -238,8 +292,74 @@ final class KaleidoscopeRenderer {
             c += paletteAt(palette, across) * (rim + fill) * p.flower;
         }
         // A soft vignette keeps the eye in the middle.
-        float2 corner = in.uv - 0.5;
-        c *= 1.0 - 0.45 * smoothstep(0.35, 0.75, length(corner * float2(1.0, 1.0)));
+        float2 corner = uv - 0.5;
+        c *= 1.0 - 0.45 * smoothstep(0.35, 0.75, length(corner));
+        return c;
+    }
+
+    // A direction or point in the room, as seen by the tube (turned by `yaw`, then `pitch`).
+    static float3 toTube(float3 v, float yaw, float pitch) {
+        float cy = cos(-yaw), sy = sin(-yaw);
+        v = float3(cy * v.x + sy * v.z, v.y, -sy * v.x + cy * v.z);
+        float cp = cos(-pitch), sp = sin(-pitch);
+        return float3(v.x, cp * v.y - sp * v.z, sp * v.y + cp * v.z);
+    }
+
+    // 3D tube: an open tube floating in the dark, its walls (inside and out) made of the kaleidoscope rolled up:
+    // around it is the angle, along it the distance from the middle. Looking straight in, it's the tunnel.
+    // Alpha is 1 where the tube is, 0 around it.
+    static float4 tubeAt(float2 uv, texture2d<float> picture, sampler s, constant KParams &p, constant float4 *palette) {
+        float2 q = uv - 0.5;
+        q.x *= p.aspect;
+        const float radius = 1.0, halfLength = 3.5;
+        float3 from = toTube(float3(0, 0, p.distance), p.yaw, p.pitch);
+        float3 ray = toTube(normalize(float3(q.x, -q.y, -1.1)), p.yaw, p.pitch);
+        // Where the ray meets the tube's round wall: the near side (outside) first, else the far side (inside,
+        // seen through an open end).
+        float A = ray.x * ray.x + ray.y * ray.y;
+        if (A < 1e-7) return float4(0);
+        float B = 2.0 * (from.x * ray.x + from.y * ray.y);
+        float C = from.x * from.x + from.y * from.y - radius * radius;
+        float disc = B * B - 4.0 * A * C;
+        if (disc < 0) return float4(0);
+        float root = sqrt(disc);
+        float t0 = (-B - root) / (2.0 * A), t1 = (-B + root) / (2.0 * A);
+        float t = -1.0;
+        bool inside = false;
+        if (t0 > 0 && abs(from.z + t0 * ray.z) <= halfLength) {
+            t = t0;
+        } else if (t1 > 0 && abs(from.z + t1 * ray.z) <= halfLength) {
+            t = t1;
+            inside = true;
+        }
+        if (t < 0) return float4(0);
+        float3 hit = from + t * ray;
+        float3 normal = float3(hit.xy / radius, 0) * (inside ? -1.0 : 1.0);
+
+        float wedge = 2.0 * M_PI_F / p.segments;
+        float2 f = foldWedge(atan2(hit.y, hit.x) + p.rotation + p.twist * 0.35 * hit.z, wedge);
+        float across = f.y;
+        // The near end is the pattern's rim, the far end close to its middle, evenly in between.
+        float r = mix(0.05, 0.62, (hit.z + halfLength) / (2.0 * halfLength)) * p.scale;
+        float light;
+        float3 c = pictureAt(picture, s, p, palette, patternAt(p, f.x, r, across), r, across, light);
+        // Lit from the viewer, darker inside, fading with distance; the open ends and the outline glow.
+        float facing = max(dot(normal, -ray), 0.0);
+        c *= (0.42 + 0.68 * pow(facing, 0.6)) * (inside ? 0.8 : 1.0) * exp(-0.02 * t);
+        float rim = exp(-(halfLength - abs(hit.z)) * 8.0) * (0.5 + 0.8 * p.beat);
+        float outline = inside ? 0.0 : pow(1.0 - facing, 3.0) * 0.6;
+        c += paletteAt(palette, across) * (rim + outline);
+        return float4(c, 1);
+    }
+
+    fragment float4 kaleido_fragment(KOut in [[stage_in]], texture2d<float> picture [[texture(0)]],
+                                     constant KParams &p [[buffer(0)]], constant float4 *palette [[buffer(1)]],
+                                     constant float *bands [[buffer(2)]]) {
+        constexpr sampler s(address::mirrored_repeat, filter::linear, mip_filter::linear);
+        // Flat, the tube, or both blended while it changes (the tube's surroundings are dark).
+        float3 c = float3(0);
+        if (p.shape < 0.999) c = flatAt(in.uv, picture, s, p, palette, bands);
+        if (p.shape > 0.001) c = mix(c, tubeAt(in.uv, picture, s, p, palette).rgb, p.shape);
         // Premultiplied: fading in and out shows the screen underneath.
         return float4(saturate(c) * p.fade, p.fade);
     }
@@ -290,6 +410,14 @@ final class KaleidoscopeRenderer {
         blit.endEncoding()
     }
 
+    /// The tube's camera: right at its open end while it faces you (so it fills the screen, like the tunnel), pulling
+    /// back as it turns side-on, so all of it shows. `nearness` (scroll and pinch) scales that.
+    static func tubeDistance(yaw: Float, pitch: Float, nearness: Float) -> Float {
+        let facing = min(1, abs(cos(yaw) * cos(pitch)))
+        let x = min(1, (1 - facing) / 0.1)
+        return (3.75 + 5.75 * x * x * (3 - 2 * x)) * nearness
+    }
+
     var hasPicture: Bool { picture != nil }
     /// Drops the last show's picture, so a new show doesn't start with it.
     func forget() { picture = nil }
@@ -333,7 +461,16 @@ final class KaleidoscopeRenderer {
             print("kaleidoscope snapshot: couldn't read \(input)")
             return
         }
-        let width = 1280, height = 800
+        // `--snapshot-scale N` makes it N times bigger (2.25 gives 2880 x 1800, the Mac App Store's screenshot size).
+        let args = CommandLine.arguments
+        let scale = args.firstIndex(of: "--snapshot-scale").flatMap { $0 + 1 < args.count ? Double(args[$0 + 1]) : nil } ?? 1
+        // `--k-size WxH` for another screen shape (1280x360 is a 32:9 ultrawide).
+        var base = (1280.0, 800.0)
+        if let i = args.firstIndex(of: "--k-size"), i + 1 < args.count {
+            let parts = args[i + 1].split(separator: "x").compactMap { Double($0) }
+            if parts.count == 2 { base = (parts[0], parts[1]) }
+        }
+        let width = Int((base.0 * min(max(scale, 0.5), 4)).rounded()), height = Int((base.1 * min(max(scale, 0.5), 4)).rounded())
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height,
                                                                   mipmapped: false)
         descriptor.usage = [.renderTarget, .shaderRead]
@@ -350,6 +487,14 @@ final class KaleidoscopeRenderer {
         params.beat = 0.6
         params.fold = 0.4
         params.travel = 0.2
+        // `--k-tube --k-yaw A --k-pitch B --k-near N` (the 3D tube), `--k-zoom Z`, `--k-twist T`.
+        func number(_ flag: String) -> Float? { args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? Float(args[$0 + 1]) : nil } }
+        params.shape = args.contains("--k-tube") ? 1 : 0
+        params.yaw = number("--k-yaw") ?? 0
+        params.pitch = number("--k-pitch") ?? 0
+        params.distance = tubeDistance(yaw: params.yaw, pitch: params.pitch, nearness: number("--k-near") ?? 1)
+        params.scale = number("--k-zoom") ?? 1
+        params.twist = number("--k-twist") ?? 0
         var extras = Extras()
         let neon: [SIMD4<Float>] = [SIMD4(0, 0.9, 1, 1), SIMD4(0.3, 0.6, 1, 1), SIMD4(0.55, 0.35, 1, 1), SIMD4(1, 0.2, 0.75, 1)]
         extras.palette = neon
@@ -454,14 +599,68 @@ private final class KaleidoscopeWindow: NSPanel {
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
+    /// Gets the drags, the scrolling and the R and F keys.
+    weak var controller: KaleidoscopeController?
+    private var pressedAt: NSPoint?
+    private var lastPoint = NSPoint.zero
+    private var lastTime: TimeInterval = 0
+    private var dragging = false
+
+    // A click stops the show; a drag (more than a few points) turns it in 3D instead.
     override func mouseDown(with event: NSEvent) {
+        pressedAt = event.locationInWindow
+        lastPoint = event.locationInWindow
+        lastTime = event.timestamp
+        dragging = false
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start = pressedAt else { return }
+        let point = event.locationInWindow
+        if !dragging {
+            guard hypot(point.x - start.x, point.y - start.y) > 4 else { return }
+            dragging = true
+            controller?.dragBegan()
+        }
+        controller?.dragged(dx: point.x - lastPoint.x, dy: point.y - lastPoint.y, dt: event.timestamp - lastTime)
+        lastPoint = point
+        lastTime = event.timestamp
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        defer {
+            pressedAt = nil
+            dragging = false
+        }
+        if dragging {
+            controller?.dragEnded(stillFor: event.timestamp - lastTime)
+        } else if pressedAt != nil, CACurrentMediaTime() - opened > 0.6 {
+            onStop?()
+        }
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
         if CACurrentMediaTime() - opened > 0.6 { onStop?() }
     }
 
-    override func rightMouseDown(with event: NSEvent) { mouseDown(with: event) }
+    override func scrollWheel(with event: NSEvent) {
+        controller?.zoom(by: exp(Double(event.scrollingDeltaY) * (event.hasPreciseScrollingDeltas ? 0.01 : 0.08)))
+    }
+
+    override func magnify(with event: NSEvent) {
+        controller?.zoom(by: 1 + Double(event.magnification))
+    }
 
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 { onStop?() } else { super.keyDown(with: event) }   // Esc
+        if event.keyCode == 53 {   // Esc
+            onStop?()
+            return
+        }
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "r": controller?.straighten()
+        case "f": controller?.toggleShape()
+        default: super.keyDown(with: event)
+        }
     }
 
     override func cancelOperation(_ sender: Any?) { onStop?() }
@@ -663,6 +862,19 @@ final class KaleidoscopeController: ObservableObject {
     private var spaceObserver: NSObjectProtocol?
     /// Whether the show's desktop is the one showing. On another one it rests: no capture, no drawing.
     private var onItsDesktop = true
+    // The 3D tube: how it's turned, how fast it still turns after a drag, how near it is (scroll and pinch),
+    // and how far the picture is into 3D (0 flat ... 1 tube).
+    private var yaw: Float = 0
+    private var pitch: Float = 0
+    private var yawSpeed: Float = 0
+    private var pitchSpeed: Float = 0
+    private var nearness: Float = 1
+    private var shapeMix: Float = 0
+    private var dragging = false
+    /// R was pressed: turning back to face down the tube.
+    private var straightening = false
+    /// A tube let go keeps drifting slowly (not while it faces you straight).
+    private var drifts = false
     private var lastDesktopCheck: CFTimeInterval = 0
     /// Set by the render loop: on battery the screen is captured at 30 frames a second instead of 60.
     var onBattery = false
@@ -725,6 +937,16 @@ final class KaleidoscopeController: ObservableObject {
         params.aspect = Float(screen.frame.width / max(1, screen.frame.height))
         params.sourceAspect = params.aspect
         params.fade = 0
+        let tube = settings.shape == .tube
+        shapeMix = tube ? 1 : 0
+        yaw = tube ? 0.55 : 0
+        pitch = tube ? -0.3 : 0
+        yawSpeed = 0
+        pitchSpeed = 0
+        nearness = 1
+        dragging = false
+        straightening = false
+        drifts = tube
         beat.reset()
         drawer.reset()
         clock = 0
@@ -757,6 +979,7 @@ final class KaleidoscopeController: ObservableObject {
     private func openWindow(on screen: NSScreen) {
         let window = KaleidoscopeWindow(screen: screen)
         window.onStop = { [weak self] in self?.stop() }
+        window.controller = self
         self.window = window
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
@@ -910,6 +1133,32 @@ final class KaleidoscopeController: ObservableObject {
         params.tint = settings.colors == .barbeat ? 1 : 0
         params.flower = settings.flower ? 1 : 0
         params.glow = settings.glow ? 1 : 0
+        params.scale = Float(settings.zoom)
+        params.twist = Float(settings.twist)
+        // 3D: eases toward the chosen shape; a tube let go keeps turning, slowing to a gentle drift.
+        shapeMix += ((settings.shape == .tube ? 1 : 0) - shapeMix) * min(1, dtf * 4)
+        if straightening {
+            let yawGoal = (yaw / .pi).rounded() * .pi, pitchGoal = (pitch / .pi).rounded() * .pi
+            yaw += (yawGoal - yaw) * min(1, dtf * 4)
+            pitch += (pitchGoal - pitch) * min(1, dtf * 4)
+            yawSpeed = 0
+            pitchSpeed = 0
+            if abs(yawGoal - yaw) < 0.002, abs(pitchGoal - pitch) < 0.002 { straightening = false }
+        } else if !dragging {
+            yaw += yawSpeed * dtf
+            pitch += pitchSpeed * dtf
+            let keep = exp(-dtf * 1.1)
+            let drift: Float = drifts && settings.shape == .tube && !reduceMotion
+                ? 0.18 * Float(settings.spin) * (yawSpeed < 0 ? -1 : 1) : 0
+            yawSpeed = drift + (yawSpeed - drift) * keep
+            pitchSpeed *= keep
+        }
+        yaw = yaw.truncatingRemainder(dividingBy: 2 * .pi)
+        pitch = pitch.truncatingRemainder(dividingBy: 2 * .pi)
+        params.shape = shapeMix
+        params.yaw = yaw
+        params.pitch = pitch
+        params.distance = KaleidoscopeRenderer.tubeDistance(yaw: yaw, pitch: pitch, nearness: nearness)
         if settings.wander {
             params.center = SIMD2(0.5 + 0.22 * sin(t * 0.071) * cos(t * 0.023), 0.5 + 0.18 * sin(t * 0.053 + 1.3))
         } else {
@@ -949,6 +1198,69 @@ final class KaleidoscopeController: ObservableObject {
         }
     }
 
+    // MARK: Turning it by hand
+
+    /// A drag started on the show: a flat kaleidoscope becomes the 3D tube.
+    func dragBegan() {
+        dragging = true
+        straightening = false
+        yawSpeed = 0
+        pitchSpeed = 0
+        if settings.shape == .flat { settings.shape = .tube }
+    }
+
+    /// The pointer moved by (dx, dy) points (up is positive) in `dt` seconds: the tube turns with it.
+    func dragged(dx: CGFloat, dy: CGFloat, dt: Double) {
+        let perPoint: Float = 0.0055
+        let turnYaw = Float(dx) * perPoint, turnPitch = -Float(dy) * perPoint
+        yaw += turnYaw
+        pitch += turnPitch
+        if dt > 0.001 {
+            yawSpeed = yawSpeed * 0.6 + turnYaw / Float(dt) * 0.4
+            pitchSpeed = pitchSpeed * 0.6 + turnPitch / Float(dt) * 0.4
+        }
+    }
+
+    /// Let go: it keeps turning the way it was thrown (not if the pointer had stopped first).
+    func dragEnded(stillFor: Double) {
+        dragging = false
+        drifts = true
+        if stillFor > 0.08 {
+            yawSpeed = 0
+            pitchSpeed = 0
+        }
+        yawSpeed = max(-6, min(6, yawSpeed))
+        pitchSpeed = max(-6, min(6, pitchSpeed))
+    }
+
+    /// Scroll or pinch; `factor` above 1 is closer. The tube comes nearer, a flat kaleidoscope zooms in.
+    func zoom(by factor: Double) {
+        guard factor.isFinite, factor > 0 else { return }
+        if settings.shape == .tube {
+            nearness = min(2.6, max(0.45, nearness / Float(factor)))
+        } else {
+            let range = KaleidoscopeSettings.zoomRange
+            settings.zoom = min(range.upperBound, max(range.lowerBound, settings.zoom / factor))
+        }
+    }
+
+    /// R: the tube turns back to face down its middle.
+    func straighten() {
+        straightening = true
+        drifts = false
+    }
+
+    /// F: between flat and the 3D tube (the tube swings into view).
+    func toggleShape() {
+        settings.shape = settings.shape == .flat ? .tube : .flat
+        if settings.shape == .tube {
+            straightening = false
+            drifts = true
+            yawSpeed = 0.9
+            pitchSpeed = -0.4
+        }
+    }
+
     /// Takes everything down at once.
     private func finish() {
         capture?.stop()
@@ -983,7 +1295,8 @@ struct KaleidoscopeRow: View {
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Kaleidoscope").font(.callout)
-                Text(controller.running ? "Click anywhere or press Esc to stop" : "Show mode · \(settings.summary)")
+                Text(controller.running ? "Drag to turn it in 3D, scroll to zoom. Click or press Esc to stop."
+                                        : "Show mode · \(settings.summary)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -1017,7 +1330,8 @@ struct KaleidoscopePage: View {
                     controller.running ? controller.stop() : controller.start()
                 }
                 .controlSize(.large)
-                Text("Click anywhere or press Esc to stop.").font(.callout).foregroundStyle(.secondary)
+                Text("Drag to turn it in 3D, scroll or pinch to zoom. Click or press Esc to stop.")
+                    .font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 if controller.running { TempoBadge() }
             }
@@ -1031,6 +1345,20 @@ struct KaleidoscopePage: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
+            }
+            SettingsSection("Shape", caption: settings.shape.help) {
+                Picker("Shape", selection: $settings.shape) {
+                    ForEach(KaleidoscopeShape.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+            SettingsSection("Size and twist", caption: "Zoom out to see much more of the pattern, like a giant canvas (great on an ultrawide screen); scrolling or pinching while it runs does the same. Twist turns the wedges into a spiral.") {
+                SettingsSlider("Zoom out", value: $settings.zoom, in: KaleidoscopeSettings.zoomRange,
+                               text: String(format: "%.1f×", settings.zoom))
+                SettingsSlider("Twist", value: $settings.twist, in: -1...1,
+                               text: abs(settings.twist) < 0.03 ? "None" : "\(Int((settings.twist * 100).rounded()))%")
             }
             SettingsSection("Colors") {
                 Picker("Colors", selection: $settings.colors) {
@@ -1066,6 +1394,7 @@ struct KaleidoscopePage: View {
                 note("It stays on the desktop you start it on. Other desktops look as usual, and the show picks up again when you come back.")
                 note("It mirrors the same picture as Screen colors: your screen, or the camera or capture device chosen under Screen colors › What it watches (an HDMI capture device makes a console or Apple TV the kaleidoscope).")
                 note("Watching the screen needs Screen Recording (the same permission as Screen colors); a camera needs camera access. Frames go straight to the graphics chip and are thrown away: nothing is recorded, saved or sent. Copy-protected video shows as black.")
+                note("While it runs: drag to turn it in 3D (a flat one becomes the tube), let go to set it spinning, scroll or pinch to zoom. R turns the tube back to face you; F switches between flat and the tube.")
                 note("With Reduce motion on it turns slowly and doesn't zoom.")
             }
         }

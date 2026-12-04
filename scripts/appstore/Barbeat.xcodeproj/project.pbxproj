@@ -1,0 +1,374 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		3A0000000000000000000001 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 2A0000000000000000000001 /* AppIcon.icns */; };
+		3A0000000000000000000003 /* TipJarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0000000000000000000003 /* TipJarTests.swift */; };
+		3A0000000000000000000004 /* Barbeat.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 2A0000000000000000000004 /* Barbeat.storekit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		9A0000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0A0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5A0000000000000000000001;
+			remoteInfo = Barbeat;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		2A0000000000000000000001 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; name = AppIcon.icns; path = ../../Resources/AppIcon.icns; sourceTree = "<group>"; };
+		2A0000000000000000000003 /* TipJarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TipJarTests.swift; sourceTree = "<group>"; };
+		2A0000000000000000000004 /* Barbeat.storekit */ = {isa = PBXFileReference; lastKnownFileType = text; path = Barbeat.storekit; sourceTree = "<group>"; };
+		2A0000000000000000000005 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = ../../Resources/Info.plist; sourceTree = "<group>"; };
+		2A0000000000000000000006 /* Sandbox.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = Sandbox.entitlements; path = ../../Resources/Sandbox.entitlements; sourceTree = "<group>"; };
+		2A0000000000000000000010 /* Barbeat.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Barbeat.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2A0000000000000000000011 /* TipJarTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TipJarTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		4A0000000000000000000001 /* MenuBarEQ */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = MenuBarEQ;
+			path = ../../Sources/MenuBarEQ;
+			sourceTree = "<group>";
+		};
+		4A0000000000000000000002 /* Images */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = Images;
+			path = ../../Resources/Images;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		6A0000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6A0000000000000000000012 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1A0000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				4A0000000000000000000001 /* MenuBarEQ */,
+				4A0000000000000000000002 /* Images */,
+				1A0000000000000000000003 /* App Store */,
+				1A0000000000000000000002 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000002 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				2A0000000000000000000010 /* Barbeat.app */,
+				2A0000000000000000000011 /* TipJarTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		1A0000000000000000000003 /* App Store */ = {
+			isa = PBXGroup;
+			children = (
+				2A0000000000000000000005 /* Info.plist */,
+				2A0000000000000000000006 /* Sandbox.entitlements */,
+				2A0000000000000000000001 /* AppIcon.icns */,
+				2A0000000000000000000004 /* Barbeat.storekit */,
+				2A0000000000000000000003 /* TipJarTests.swift */,
+			);
+			name = "App Store";
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5A0000000000000000000001 /* Barbeat */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7A0000000000000000000002 /* Build configuration list for PBXNativeTarget "Barbeat" */;
+			buildPhases = (
+				6A0000000000000000000001 /* Sources */,
+				6A0000000000000000000002 /* Frameworks */,
+				6A0000000000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4A0000000000000000000001 /* MenuBarEQ */,
+				4A0000000000000000000002 /* Images */,
+			);
+			name = Barbeat;
+			packageProductDependencies = (
+			);
+			productName = Barbeat;
+			productReference = 2A0000000000000000000010 /* Barbeat.app */;
+			productType = "com.apple.product-type.application";
+		};
+		5A0000000000000000000002 /* TipJarTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7A0000000000000000000003 /* Build configuration list for PBXNativeTarget "TipJarTests" */;
+			buildPhases = (
+				6A0000000000000000000011 /* Sources */,
+				6A0000000000000000000012 /* Frameworks */,
+				6A0000000000000000000013 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				9A0000000000000000000002 /* PBXTargetDependency */,
+			);
+			name = TipJarTests;
+			packageProductDependencies = (
+			);
+			productName = TipJarTests;
+			productReference = 2A0000000000000000000011 /* TipJarTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		0A0000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+					5A0000000000000000000001 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					5A0000000000000000000002 = {
+						CreatedOnToolsVersion = 27.2;
+						TestTargetID = 5A0000000000000000000001;
+					};
+				};
+			};
+			buildConfigurationList = 7A0000000000000000000001 /* Build configuration list for PBXProject "Barbeat" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 1A0000000000000000000001;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 1A0000000000000000000002 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5A0000000000000000000001 /* Barbeat */,
+				5A0000000000000000000002 /* TipJarTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		6A0000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3A0000000000000000000001 /* AppIcon.icns in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6A0000000000000000000013 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3A0000000000000000000004 /* Barbeat.storekit in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		6A0000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6A0000000000000000000011 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3A0000000000000000000003 /* TipJarTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		9A0000000000000000000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5A0000000000000000000001 /* Barbeat */;
+			targetProxy = 9A0000000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		8A0000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Manual;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.2;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG APP_STORE";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		8A0000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_STYLE = Manual;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.2;
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = APP_STORE;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		8A0000000000000000000011 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ../../Resources/Sandbox.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 31;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ../../Resources/Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 2.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ia.MenuBarEQ.appstoredebug;
+				PRODUCT_MODULE_NAME = MenuBarEQ;
+				PRODUCT_NAME = Barbeat;
+			};
+			name = Debug;
+		};
+		8A0000000000000000000012 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = ../../Resources/Sandbox.entitlements;
+				CODE_SIGN_IDENTITY = "Apple Distribution";
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 31;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ../../Resources/Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 2.2;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ia.MenuBarEQ;
+				PRODUCT_MODULE_NAME = MenuBarEQ;
+				PRODUCT_NAME = Barbeat;
+			};
+			name = Release;
+		};
+		8A0000000000000000000021 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ia.MenuBarEQ.TipJarTests;
+				PRODUCT_NAME = TipJarTests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Barbeat.app/Contents/MacOS/Barbeat";
+			};
+			name = Debug;
+		};
+		8A0000000000000000000022 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ia.MenuBarEQ.TipJarTests;
+				PRODUCT_NAME = TipJarTests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Barbeat.app/Contents/MacOS/Barbeat";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		7A0000000000000000000001 /* Build configuration list for PBXProject "Barbeat" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8A0000000000000000000001 /* Debug */,
+				8A0000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7A0000000000000000000002 /* Build configuration list for PBXNativeTarget "Barbeat" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8A0000000000000000000011 /* Debug */,
+				8A0000000000000000000012 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		7A0000000000000000000003 /* Build configuration list for PBXNativeTarget "TipJarTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8A0000000000000000000021 /* Debug */,
+				8A0000000000000000000022 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 0A0000000000000000000001 /* Project object */;
+}

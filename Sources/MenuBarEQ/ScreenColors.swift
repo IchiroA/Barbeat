@@ -708,7 +708,27 @@ private final class Watcher: NSObject, SCStreamOutput, SCStreamDelegate {
                                             height: CVPixelBufferGetHeight(pixels),
                                             bytesPerRow: CVPixelBufferGetBytesPerRow(pixels), bgra: true,
                                             beams: tracksBeams ? tracker : nil)
+        if verbose { countFrame(CVPixelBufferGetWidth(pixels), CVPixelBufferGetHeight(pixels)) }
         DispatchQueue.main.async { [weak self] in self?.onFrame(result) }
+    }
+
+    /// `--verbose`: the first screen frame, then how many came in each 5 s (they only come when the screen changes).
+    private let verbose = CommandLine.arguments.contains("--verbose")
+    private var framesCounted = 0
+    private var countStart = 0.0
+
+    private func countFrame(_ width: Int, _ height: Int) {
+        let now = CACurrentMediaTime()
+        if countStart == 0 {
+            print("screen colors: first screen frame \(width)x\(height)")
+            countStart = now
+        }
+        framesCounted += 1
+        if now - countStart >= 5 {
+            print("screen colors: \(framesCounted) screen frames in 5 s")
+            framesCounted = 0
+            countStart = now
+        }
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {

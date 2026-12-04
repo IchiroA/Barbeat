@@ -50,7 +50,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .voice: return ""
         case .pulse: return "The whole screen pulses with the beat: a glow from the edges, a wash of color, or the brightness itself. It has its own switch and doesn't change anything else."
         case .kaleidoscope: return "A show mode: your screen becomes a kaleidoscope that turns with the music and zooms on the beat."
-        case .general: return "Starting up, updates, and help."
+        case .general:
+            #if APP_STORE
+            return "Starting up, help, and the tip jar."
+            #else
+            return "Starting up, updates, and help."
+            #endif
         }
     }
 }
@@ -143,8 +148,14 @@ struct SettingsWindowView: View {
             }
             Spacer()
             VStack(alignment: .leading, spacing: 4) {
+                #if APP_STORE
+                Button("♥ Tip Jar") { TipJarWindow.show() }
+                    .buttonStyle(.link)
+                    .help("Leave a tip for Barbeat")
+                #else
                 Link("♥ Support Barbeat", destination: Credits.supportURL)
                     .help("Ways to support Barbeat")
+                #endif
                 Text("Barbeat \(Credits.version)")
                     .foregroundStyle(.secondary)
             }
@@ -182,7 +193,12 @@ struct SettingsWindowView: View {
                 case .glow: GlowPage(settings: settings)
                 case .pulse: PulsePage(settings: .shared)
                 case .kaleidoscope: KaleidoscopePage(settings: .shared, controller: .shared)
-                default: GeneralPage(updater: .shared)
+                default:
+                    #if APP_STORE
+                    GeneralPage()
+                    #else
+                    GeneralPage(updater: .shared)
+                    #endif
                 }
             }
             .padding(24)
@@ -396,12 +412,26 @@ private struct GlowPage: View {
                     .toggleStyle(.checkbox)
                     .help("Tones down colors bright enough to wash out the menu bar's text and icons. The edge glow keeps its full colors.")
             }
-            SettingsSection("Screen edge glow", caption: "A soft glow around the edges of the screen that moves with the music.") {
+            SettingsSection("Screen edge glow", caption: settings.edgeGlow
+                            ? settings.edgeGlowLook.subtitle
+                            : "A glow around the edges of the screen that moves with the music.") {
                 Toggle("Screen edge glow", isOn: $settings.edgeGlow)
                     .toggleStyle(.checkbox)
                 if settings.edgeGlow {
+                    HStack(spacing: 10) {
+                        Text("Look").frame(width: 110, alignment: .leading)
+                        Picker("Look", selection: $settings.edgeGlowLook) {
+                            ForEach(EdgeGlowLook.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                    }
                     SettingsSlider("Depth", value: $settings.edgeGlowDepth, in: Settings.edgeGlowDepthRange,
                                    text: "\(Int(settings.edgeGlowDepth.rounded())) pt")
+                    SettingsSlider("Softness", value: $settings.edgeGlowSoftness, in: 0...1,
+                                   text: percent(settings.edgeGlowSoftness))
+                        .help("How gradually the glow fades into the screen: from a crisp edge to a mist.")
                     HStack(spacing: 10) {
                         Text("Sides").frame(width: 110, alignment: .leading)
                         HStack(spacing: 16) {
@@ -413,6 +443,47 @@ private struct GlowPage: View {
                         }
                     }
                     .help("The edges that glow. The top one sits just below the menu bar. At least one stays on.")
+                }
+            }
+            if settings.edgeGlow {
+                SettingsSection("Edge glow colors", caption: colorsCaption) {
+                    HStack(spacing: 10) {
+                        Text("Colors").frame(width: 110, alignment: .leading)
+                        Picker("Colors", selection: $settings.edgeGlowColors) {
+                            ForEach(EdgeGlowColors.allCases) { Text($0.title).tag($0) }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        switch settings.edgeGlowColors {
+                        case .bars:
+                            EmptyView()
+                        case .palette:
+                            Picker("Palette", selection: $settings.edgeGlowPalette) {
+                                ForEach(Palette.allCases.filter { $0 != .screen }) { Text($0.title).tag($0) }
+                            }
+                            .labelsHidden()
+                            .fixedSize()
+                        case .single:
+                            ColorPicker("Color", selection: Binding(get: { settings.edgeGlowColor.rgb.color }, set: { color in
+                                if let c = NSColor(color).usingColorSpace(.sRGB) {
+                                    settings.edgeGlowColor = HSB(RGB(r: c.redComponent, g: c.greenComponent, b: c.blueComponent))
+                                }
+                            }), supportsOpacity: false)
+                            .labelsHidden()
+                        }
+                    }
+                    if colorByMatters {
+                        HStack(spacing: 10) {
+                            Text("Color by").frame(width: 110, alignment: .leading)
+                            Picker("Color by", selection: $settings.edgeGlowColorBy) {
+                                ForEach(EdgeGlowColorBy.allCases) { Text($0.title).tag($0) }
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .fixedSize()
+                        }
+                        .help("Automatic does what the palette does in the menu bar: Classic and Fire by loudness, Neon and Spectrum along the edge.")
+                    }
                 }
             }
             SettingsSection("Where it shows") {
@@ -429,6 +500,25 @@ private struct GlowPage: View {
         }
     }
 
+    /// Screen colors in Ambient light give each spot the screen's color next to it, so "Color by" has nothing to pick.
+    private var colorByMatters: Bool {
+        switch settings.edgeGlowColors {
+        case .single: return false
+        case .palette: return true
+        case .bars: return !(settings.screenColors && settings.screenColorMode == .ambient)
+        }
+    }
+
+    private var colorsCaption: String {
+        switch settings.edgeGlowColors {
+        case .bars: return settings.screenColors
+            ? "The glow takes the bars' colors, from the screen while Screen colors is on."
+            : "The glow takes the bars' colors."
+        case .palette: return "A palette for the glow alone. The bars keep theirs, Screen colors included."
+        case .single: return "One color all around the screen."
+        }
+    }
+
     /// A switch for one edge of the glow; the last edge that's on can't be switched off.
     private func side(_ side: ScreenSides) -> Binding<Bool> {
         Binding(get: { settings.edgeGlowSides.contains(side) },
@@ -441,7 +531,9 @@ private struct GlowPage: View {
 // MARK: - General
 
 private struct GeneralPage: View {
+    #if !APP_STORE
     @ObservedObject var updater: Updater
+    #endif
     @ObservedObject var icon = MenuBarIcon.shared
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var loginError: String?
@@ -459,6 +551,14 @@ private struct GeneralPage: View {
                 Button("Show the Welcome Window") { WelcomeWindow.show() }
                     .controlSize(.small)
             }
+            #if APP_STORE
+            SettingsSection("Tip jar") {
+                TipJarView(jar: .shared, header: false)
+            }
+            SettingsSection("Help") {
+                Link("Barbeat guide", destination: Credits.helpURL)
+            }
+            #else
             SettingsSection("Updates", caption: "Barbeat looks for a newer version on GitHub about once a day and asks before installing it.") {
                 Toggle("Check for updates automatically", isOn: $updater.automatic)
                     .toggleStyle(.checkbox)
@@ -481,6 +581,7 @@ private struct GeneralPage: View {
                     Link("♥ Support Barbeat", destination: Credits.supportURL)
                 }
             }
+            #endif
             SettingsSection("About") {
                 Text("Barbeat \(Credits.version), made by \(Credits.author) (\(Credits.handle)).")
                     .foregroundStyle(.secondary)

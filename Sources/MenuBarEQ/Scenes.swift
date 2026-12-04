@@ -39,7 +39,7 @@ enum ScenePart: String, CaseIterable, Identifiable, Codable {
         case .visuals: return "Visuals on or off, the style, layout, number of bars, peak hold and spark power"
         case .colors: return "The palette, your Custom colors and color drift"
         case .screen: return "Screen colors on or off, what it watches (the screen or a camera), Ambient light or Main colors, following light beams, their strength, and flashing your lights"
-        case .glow: return "Brightness, opacity, readable menu bar text, the edge glow (depth and top edge), all displays and full screen"
+        case .glow: return "Brightness, opacity, readable menu bar text, the edge glow (look, depth, softness, sides and colors), all displays and full screen"
         case .source: return "What Barbeat listens to: system audio, one app or an input"
         case .sound: return "Sensitivity, auto level, and low, mid and high"
         case .lights: return "Lights on or off, the light show, delay, when to give the lights back, and each device's switch, Mirror and sparkles"
@@ -74,6 +74,9 @@ struct SceneLook: Codable, Equatable {
     var edgeGlow: Bool?, edgeGlowDepth: Double?, edgeGlowTop: Bool?
     /// The edge glow's sides (`ScreenSides` raw value). Scenes saved before 2.1 only have `edgeGlowTop`.
     var edgeGlowSides: Int?
+    /// The edge glow's look, softness and colors (2.3).
+    var edgeGlowLook: String?, edgeGlowSoftness: Double?, edgeGlowColors: String?, edgeGlowPalette: String?
+    var edgeGlowColor: HSB?, edgeGlowColorBy: String?
     var allDisplays: Bool?, showInFullScreen: Bool?, fullScreenStrip: Bool?
     // Listen to
     var audioSource: String?, sourceAppID: String?, sourceAppName: String?, sourceDeviceUID: String?
@@ -104,6 +107,8 @@ struct SceneLook: Codable, Equatable {
         brightness = v(.brightness); opacity = v(.opacity); readableMenuBar = v(.readableMenuBar)
         edgeGlow = v(.edgeGlow); edgeGlowDepth = v(.edgeGlowDepth); edgeGlowTop = v(.edgeGlowTop)
         edgeGlowSides = v(.edgeGlowSides)
+        edgeGlowLook = v(.edgeGlowLook); edgeGlowSoftness = v(.edgeGlowSoftness); edgeGlowColors = v(.edgeGlowColors)
+        edgeGlowPalette = v(.edgeGlowPalette); edgeGlowColor = v(.edgeGlowColor); edgeGlowColorBy = v(.edgeGlowColorBy)
         allDisplays = v(.allDisplays); showInFullScreen = v(.showInFullScreen); fullScreenStrip = v(.fullScreenStrip)
         audioSource = v(.audioSource); sourceAppID = v(.sourceAppID); sourceAppName = v(.sourceAppName)
         sourceDeviceUID = v(.sourceDeviceUID); sourceDeviceName = v(.sourceDeviceName)
@@ -148,6 +153,12 @@ struct SceneLook: Codable, Equatable {
         look.edgeGlowDepth = s.edgeGlowDepth
         look.edgeGlowTop = s.edgeGlowTop
         look.edgeGlowSides = s.edgeGlowSides.rawValue
+        look.edgeGlowLook = s.edgeGlowLook.rawValue
+        look.edgeGlowSoftness = s.edgeGlowSoftness
+        look.edgeGlowColors = s.edgeGlowColors.rawValue
+        look.edgeGlowPalette = s.edgeGlowPalette.rawValue
+        look.edgeGlowColor = s.edgeGlowColor
+        look.edgeGlowColorBy = s.edgeGlowColorBy.rawValue
         look.allDisplays = s.allDisplays
         look.showInFullScreen = s.showInFullScreen
         look.fullScreenStrip = s.fullScreenStrip
@@ -212,6 +223,8 @@ struct SceneLook: Codable, Equatable {
         c.opacity = clamp(opacity, 0.15...1)
         c.edgeGlowDepth = clamp(edgeGlowDepth, Settings.edgeGlowDepthRange)
         c.edgeGlowSides = edgeGlowSides.map { ScreenSides(rawValue: $0).intersection(.all).rawValue }.flatMap { $0 == 0 ? nil : $0 }
+        c.edgeGlowSoftness = clamp(edgeGlowSoftness, 0...1)
+        c.edgeGlowColor = edgeGlowColor.map { HSB(h: $0.h, s: $0.s, b: $0.b) }
         c.sensitivity = clamp(sensitivity, -12...12)
         c.lowGain = clamp(lowGain, -12...12)
         c.midGain = clamp(midGain, -12...12)
@@ -268,6 +281,14 @@ struct SceneLook: Codable, Equatable {
         } else {
             put(edgeGlowTop, s, \.edgeGlowTop)
         }
+        put(edgeGlowLook.flatMap(EdgeGlowLook.init(rawValue:)), s, \.edgeGlowLook)
+        put(edgeGlowSoftness, s, \.edgeGlowSoftness)
+        if let glowPalette = edgeGlowPalette.flatMap(Palette.init(rawValue:)), glowPalette != .screen {
+            put(glowPalette, s, \.edgeGlowPalette)
+        }
+        put(edgeGlowColor, s, \.edgeGlowColor)
+        put(edgeGlowColorBy.flatMap(EdgeGlowColorBy.init(rawValue:)), s, \.edgeGlowColorBy)
+        put(edgeGlowColors.flatMap(EdgeGlowColors.init(rawValue:)), s, \.edgeGlowColors)
         put(edgeGlow, s, \.edgeGlow)
         put(allDisplays, s, \.allDisplays)
         put(fullScreenStrip, s, \.fullScreenStrip)
@@ -346,6 +367,8 @@ struct SceneLook: Codable, Equatable {
             brightness = o.brightness; opacity = o.opacity; readableMenuBar = o.readableMenuBar
             edgeGlow = o.edgeGlow; edgeGlowDepth = o.edgeGlowDepth; edgeGlowTop = o.edgeGlowTop
             edgeGlowSides = o.edgeGlowSides
+            edgeGlowLook = o.edgeGlowLook; edgeGlowSoftness = o.edgeGlowSoftness; edgeGlowColors = o.edgeGlowColors
+            edgeGlowPalette = o.edgeGlowPalette; edgeGlowColor = o.edgeGlowColor; edgeGlowColorBy = o.edgeGlowColorBy
             allDisplays = o.allDisplays; showInFullScreen = o.showInFullScreen; fullScreenStrip = o.fullScreenStrip
         case .source:
             audioSource = o.audioSource; sourceAppID = o.sourceAppID; sourceAppName = o.sourceAppName
@@ -426,7 +449,8 @@ struct SceneLook: Codable, Equatable {
         }
         if let brightness { parts.append("\(Int((brightness * 100).rounded()))% bright") }
         if edgeGlow == false { parts.append("no edge glow") } else if edgeGlow == true, let edgeGlowDepth {
-            parts.append("\(Int(edgeGlowDepth.rounded())) pt glow")
+            let look = edgeGlowLook.flatMap(EdgeGlowLook.init(rawValue:)) ?? .soft
+            parts.append("\(Int(edgeGlowDepth.rounded())) pt " + (look == .soft ? "glow" : look.title.lowercased()))
             if let edgeGlowSides, ScreenSides(rawValue: edgeGlowSides) != .all {
                 let sides = ScreenSides(rawValue: edgeGlowSides)
                 parts.append("on " + ScreenSides.named.filter { sides.contains($0.side) }.map { $0.title.lowercased() }

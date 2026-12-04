@@ -100,6 +100,7 @@ struct SettingsView: View {
             VoiceRow(settings: .shared)
             PulseRow(settings: .shared)
             KaleidoscopeRow(controller: .shared, settings: .shared)
+            SongRow(identifier: .shared)
 
             Divider()
 
@@ -111,8 +112,14 @@ struct SettingsView: View {
                 HStack(spacing: 10) {
                     Link("Help", destination: Credits.helpURL)
                         .help("Opens Barbeat's guide in your browser")
+                    #if APP_STORE
+                    Button("♥ Tip Jar") { TipJarWindow.show() }
+                        .buttonStyle(.link)
+                        .help("Leave a tip for Barbeat")
+                    #else
                     Link("♥ Support", destination: Credits.supportURL)
                         .help("Ways to support Barbeat")
+                    #endif
                 }
                 .font(.caption)
                 Button("Quit") { NSApp.terminate(nil) }
@@ -184,7 +191,12 @@ enum Credits {
     static let author = "Ichiro Ashihara"
     static let handle = "@IchiroA"
     /// The guide (GitHub Pages, from the repository's docs folder) and its support section.
+    #if APP_STORE
+    /// `from=appstore` lets the guide leave out what only applies to the GitHub download (updates, outside tips).
+    static let helpURL = URL(string: "https://ichiroa.github.io/Barbeat/?from=appstore")!
+    #else
     static let helpURL = URL(string: "https://ichiroa.github.io/Barbeat/")!
+    #endif
     static let supportURL = URL(string: "https://ichiroa.github.io/Barbeat/#support")!
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "" }
 }
@@ -404,6 +416,7 @@ struct StatusLine: View {
     }
 }
 
+#if !APP_STORE
 /// "Check for Updates…" in the panel footer; says what it's doing while busy.
 struct UpdateLink: View {
     @ObservedObject var updater: Updater
@@ -424,3 +437,4 @@ struct UpdateLink: View {
         .foregroundStyle(.secondary)
     }
 }
+#endif

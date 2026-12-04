@@ -134,6 +134,18 @@ final class Settings: ObservableObject {
         get { edgeGlowSides.contains(.top) }
         set { if newValue { edgeGlowSides.insert(.top) } else if edgeGlowSides != .top { edgeGlowSides.remove(.top) } }
     }
+    /// How the edge glow is drawn: a soft haze, a neon frame or comets.
+    @Published var edgeGlowLook: EdgeGlowLook { didSet { defaults.set(edgeGlowLook.rawValue, forKey: Key.edgeGlowLook) } }
+    /// How gradually the edge glow fades into the screen: 0 a crisp edge ... 1 a mist. 0.5 is the glow before 2.3.
+    @Published var edgeGlowSoftness: Double { didSet { defaults.set(edgeGlowSoftness, forKey: Key.edgeGlowSoftness) } }
+    /// Where the edge glow's colors come from: the bars', a palette of its own, or one color.
+    @Published var edgeGlowColors: EdgeGlowColors { didSet { defaults.set(edgeGlowColors.rawValue, forKey: Key.edgeGlowColors) } }
+    /// The edge glow's own palette (never `.screen`).
+    @Published var edgeGlowPalette: Palette { didSet { defaults.set(edgeGlowPalette.rawValue, forKey: Key.edgeGlowPalette) } }
+    /// The edge glow's one color.
+    @Published var edgeGlowColor: HSB { didSet { store(edgeGlowColor, Key.edgeGlowColor) } }
+    /// What picks the color at each spot of the edge glow (its own palette, or the bars').
+    @Published var edgeGlowColorBy: EdgeGlowColorBy { didSet { defaults.set(edgeGlowColorBy.rawValue, forKey: Key.edgeGlowColorBy) } }
     /// Intensity of the glows and colors, 0.3...2.
     @Published var brightness: Double { didSet { defaults.set(brightness, forKey: Key.brightness) } }
     /// Extra gain for the low / mid / high frequencies in dB, -12...+12.
@@ -188,6 +200,8 @@ final class Settings: ObservableObject {
     static let defaultSensitivity = -5.0
     static let defaultLowGain = -4.0, defaultMidGain = -2.0, defaultHighGain = 0.0
     static let edgeGlowDepthRange = 16.0...480.0
+    static let defaultEdgeGlowSoftness = 0.5
+    static let defaultEdgeGlowColor = HSB(h: 0.53, s: 0.85, b: 1)
     static let screenBeamStrengthRange = 0.25...2.0
     static let presetSlots = 4
 
@@ -211,6 +225,8 @@ final class Settings: ObservableObject {
         static let opacity = "opacity", sensitivity = "sensitivity", autoLevel = "autoLevel"
         static let showPeaks = "showPeaks", allDisplays = "allDisplays", edgeGlow = "edgeGlow"
         static let edgeGlowDepth = "edgeGlowDepth", edgeGlowTop = "edgeGlowTop", edgeGlowSides = "edgeGlowSides"
+        static let edgeGlowLook = "edgeGlowLook", edgeGlowSoftness = "edgeGlowSoftness", edgeGlowColors = "edgeGlowColors"
+        static let edgeGlowPalette = "edgeGlowPalette", edgeGlowColor = "edgeGlowColor", edgeGlowColorBy = "edgeGlowColorBy"
         static let brightness = "brightness", lowGain = "lowGain", midGain = "midGain", highGain = "highGain"
         static let sparkPower = "sparkPower"
         static let customGradient = "customGradient", savedGradients = "savedGradients", colorDrift = "colorDrift"
@@ -253,6 +269,11 @@ final class Settings: ObservableObject {
             Key.edgeGlow: true,
             Key.edgeGlowDepth: Settings.defaultEdgeGlowDepth,
             Key.edgeGlowTop: true,
+            Key.edgeGlowLook: EdgeGlowLook.soft.rawValue,
+            Key.edgeGlowSoftness: Settings.defaultEdgeGlowSoftness,
+            Key.edgeGlowColors: EdgeGlowColors.bars.rawValue,
+            Key.edgeGlowPalette: Palette.neon.rawValue,
+            Key.edgeGlowColorBy: EdgeGlowColorBy.auto.rawValue,
             Key.brightness: Settings.defaultBrightness,
             Key.lowGain: Settings.defaultLowGain,
             Key.midGain: Settings.defaultMidGain,
@@ -316,6 +337,13 @@ final class Settings: ObservableObject {
         } else {
             edgeGlowSides = defaults.bool(forKey: Key.edgeGlowTop) ? .all : [.left, .right, .bottom]
         }
+        edgeGlowLook = EdgeGlowLook(rawValue: defaults.string(forKey: Key.edgeGlowLook) ?? "") ?? .soft
+        edgeGlowSoftness = min(max(defaults.double(forKey: Key.edgeGlowSoftness), 0), 1)
+        edgeGlowColors = EdgeGlowColors(rawValue: defaults.string(forKey: Key.edgeGlowColors) ?? "") ?? .bars
+        let glowPalette = Palette(rawValue: defaults.string(forKey: Key.edgeGlowPalette) ?? "") ?? .neon
+        edgeGlowPalette = glowPalette == .screen ? .neon : glowPalette
+        edgeGlowColor = Settings.defaultEdgeGlowColor
+        edgeGlowColorBy = EdgeGlowColorBy(rawValue: defaults.string(forKey: Key.edgeGlowColorBy) ?? "") ?? .auto
         brightness = defaults.double(forKey: Key.brightness)
         lowGain = defaults.double(forKey: Key.lowGain)
         midGain = defaults.double(forKey: Key.midGain)
@@ -343,6 +371,7 @@ final class Settings: ObservableObject {
         cameraName = defaults.string(forKey: Key.cameraName) ?? ""
         // Read these after every property is set (load needs self). didSet doesn't run inside init.
         if let saved = load(CustomGradient.self, Key.customGradient) { customGradient = saved }
+        if let saved = load(HSB.self, Key.edgeGlowColor) { edgeGlowColor = saved }
         if var slots = load([CustomGradient?].self, Key.savedGradients) {
             slots += Array(repeating: nil, count: max(0, Settings.presetSlots - slots.count))
             savedGradients = Array(slots.prefix(Settings.presetSlots))
