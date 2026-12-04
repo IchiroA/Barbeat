@@ -7,14 +7,36 @@ struct MenuBarEQApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
+        #if APP_STORE
+        MenuBarExtra(isInserted: .constant(!TestHost.active)) {
+            SettingsView(settings: .shared, status: .shared)
+        } label: {
+            MenuBarIconView(icon: .shared)
+        }
+        .menuBarExtraStyle(.window)
+        #else
         MenuBarExtra {
             SettingsView(settings: .shared, status: .shared)
         } label: {
             MenuBarIconView(icon: .shared)
         }
         .menuBarExtraStyle(.window)
+        #endif
     }
 }
+
+#if APP_STORE
+/// The Debug App Store build hosts the tip jar's StoreKit tests (StoreKit only tests inside an app). Then Barbeat
+/// stays idle: no menu bar icon, no listening, no windows, so it never asks for a permission.
+enum TestHost {
+    static let active: Bool = {
+        let environment = ProcessInfo.processInfo.environment
+        return environment["BARBEAT_TEST_HOST"] != nil || environment["XCTestConfigurationFilePath"] != nil
+            || environment["XCTestBundlePath"] != nil || environment["XCTestSessionIdentifier"] != nil
+            || NSClassFromString("XCTestCase") != nil
+    }()
+}
+#endif
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: OverlayController?
@@ -28,6 +50,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        #if APP_STORE
+        if TestHost.active { return .terminateNow }
+        #endif
         PulseController.restoreDisplays()
         let hub = LightHub.shared
         hub.closing = true
@@ -38,6 +63,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if APP_STORE
+        if TestHost.active { return }
+        #endif
         // `--demo` animates a built-in test signal instead of listening to system audio.
         let demo = CommandLine.arguments.contains("--demo")
         setlinebuf(stdout) // so --verbose / --snapshot output shows up immediately in log files
@@ -49,10 +77,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller?.start()
 
         let args = CommandLine.arguments
-        // Looks for a newer Barbeat on GitHub (not in test runs, unless testing the updater itself).
         let testRun = demo || args.contains { $0.hasSuffix("-snapshot") || $0 == "--snapshot" || $0 == "--lights-virtual" }
-            || args.contains("--update-test")
+            || args.contains("--update-test") || args.contains("--identify")
+        #if APP_STORE
+        // The App Store does the updates. The tip jar finishes tips that went through while Barbeat was closed.
+        let testingUpdater = false
+        if !testRun { TipJar.shared.start() }
+        #else
+        // Looks for a newer Barbeat on GitHub (not in test runs, unless testing the updater itself).
         if !testRun || Updater.shared.testing { Updater.shared.start() }
+        let testingUpdater = Updater.shared.testing
+        #endif
         // `--open-url barbeat://…` runs a link as if it were opened (to test them without LaunchServices).
         if let i = args.firstIndex(of: "--open-url"), i + 1 < args.count, let url = URL(string: args[i + 1]) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { print("open-url: \(LinkCommands.run(url) ? "done" : "not understood")") }
@@ -78,7 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Scenes switch on their own when an app plays or a call starts.
         if !testRun || args.contains("--scenes-auto") { SceneStore.shared.start() }
         // Once: what Barbeat does, Screen colors first, and where the settings went.
-        if !testRun, !Updater.shared.testing {
+        if !testRun, !testingUpdater {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { WelcomeWindow.showIfNeeded() }
         }
         // `--settings-snapshot out.png [page]` and `--welcome-snapshot out.png` render those windows offscreen.
@@ -111,9 +146,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { NSApp.terminate(nil) }
             }
         }
+        #if APP_STORE
+        // `--tipjar-snapshot out.png` renders the tip jar window offscreen (add `--tipjar-preview` for made-up prices).
+        if let i = args.firstIndex(of: "--tipjar-snapshot"), i + 1 < args.count {
+            let path = args[i + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                PanelSnapshot.save(TipJarView(jar: .shared).padding(20), width: 420, to: path)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { NSApp.terminate(nil) }
+            }
+        }
+        #endif
         if let i = args.firstIndex(of: "--panel-snapshot"), i + 1 < args.count {
             let path = args[i + 1]
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            let delay = args.firstIndex(of: "--snapshot-delay").flatMap { $0 + 1 < args.count ? Double(args[$0 + 1]) : nil } ?? 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                 PanelSnapshot.save(to: path)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { NSApp.terminate(nil) }
             }
@@ -160,6 +206,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = args.firstIndex(of: "--hue-pair"), i + 1 < args.count {
             pairing = HuePairing(printing: true)
             pairing?.pair(host: args[i + 1])
+        }
+        // `--artnet-search` looks for Art-Net devices on the network at launch and prints what answered.
+        if args.contains("--artnet-search") {
+            ArtNet.findNodes { nodes, error in
+                print("artnet-search: \(error ?? "\(nodes.count) answered")")
+                for node in nodes { print("artnet-search: \(node)") }
+            }
+        }
+        // `--identify [N]` asks Shazam what's playing N seconds after launch (3 by default) and prints what came back.
+        // Add `--identify-catalog file.shazamcatalog` to match against a local catalog instead.
+        if let i = args.firstIndex(of: "--identify") {
+            let delay = i + 1 < args.count ? Double(args[i + 1]) ?? 3 : 3
+            // With `--song-page` it opens the song page the way the panel's Identify button does.
+            let page = args.contains("--song-page")
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                if page {
+                    if args.contains("--song-stay-up") { SongPage.shared.startNowPlaying() } else { SongPage.shared.identify() }
+                } else {
+                    SongIdentifier.shared.identify()
+                }
+            }
+        }
+        // `--song-snapshot out.png [found|listening|notfound|failed]` draws the song page offscreen, then quits
+        // (see SongPage.snapshot).
+        if let i = args.firstIndex(of: "--song-snapshot"), i + 1 < args.count {
+            let kind = i + 2 < args.count && !args[i + 2].hasPrefix("-") ? args[i + 2] : "found"
+            SongPage.shared.snapshot(to: args[i + 1], kind: kind, waitForMatch: args.contains("--identify"))
         }
         // `--quit-after N` quits the normal way after N seconds (so the lights get put back, as on a real quit).
         if let i = args.firstIndex(of: "--quit-after"), i + 1 < args.count, let seconds = Double(args[i + 1]) {

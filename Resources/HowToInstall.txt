@@ -24,6 +24,15 @@ Install
 If macOS won't open the app
 Open System Settings > Privacy & Security, scroll down, and click "Open Anyway" next to Barbeat.
 
+New in 2.3
+Identify Song (bottom of the menu bar panel): Barbeat asks Shazam what's playing and covers the screen with a page
+about the song: its cover, details, links, colors from the cover, the live tempo and spectrum, and the lyrics in
+time with the music (from LRCLIB, only when you click Lyrics). Only a fingerprint of the sound goes to Apple, never
+the sound itself. The pin next to Identify starts Now Playing, which keeps the page up and follows each new song.
+The kaleidoscope turns into a 3D tube when you drag it (scroll or pinch to zoom, R to face it again, F for flat),
+and can zoom out into a giant canvas on ultrawide screens or twist into a spiral. The edge glow has new looks
+(Neon frame, Comets), a Softness setting and its own colors (Settings > Glow and screens).
+
 New in 2.2
 Screen colors and the kaleidoscope can watch a camera or capture device instead of the screen: a game console,
 Apple TV or Blu-ray player on an HDMI capture device, a webcam, or your iPhone (Settings > Screen colors > What it
@@ -38,7 +47,7 @@ Barbeat stall.
 New in 2.0
 Beat pulse: the whole screen pulses on every beat (a glow from the edges, a wash of color, or the screen's
 brightness), locked to the song's tempo. Kaleidoscope: a show mode that turns your screen into a kaleidoscope
-moving with the music; click anywhere or press Esc to stop it. Both are at the bottom of the menu bar panel.
+moving with the music; click anywhere (without dragging) or press Esc to stop it. Both are at the bottom of the menu bar panel.
 The kaleidoscope uses the same screen recording permission as Screen colors; frames go straight to the
 graphics chip and are thrown away.
 
@@ -46,7 +55,7 @@ Settings
 Click the bar-chart icon in the menu bar for quick controls, and Settings... for everything else.
 Pick a style (LED, Bars, Center, Glow, Pulse, VU, Aura, Waterfall, Scope, Sparks), colors (Screen colors follow what's on screen; or make your own under Custom),
 color drift, Stereo or full-width layout, brightness, Low/Mid/High boost, spark power, the screen edge glow
-(which edges, and how far it reaches into the screen), Keep menu bar text readable, whether to show over full-screen
+(Soft, Neon frame or Comets; which edges, how far it reaches into the screen, how soft, and its colors), Keep menu bar text readable, whether to show over full-screen
 apps (just the edge glow, or the menu bar visuals too), and Launch at login.
 
 Listen to: everything your Mac plays, just one app (say Spotify, so calls and alerts don't move the bars),

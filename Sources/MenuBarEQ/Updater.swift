@@ -1,4 +1,6 @@
 // Barbeat · Ichiro Ashihara (@IchiroA) · MIT License
+// Left out of the Mac App Store build (APP_STORE), where the App Store does the updates.
+#if !APP_STORE
 import AppKit
 import Combine
 import Security
@@ -305,3 +307,4 @@ final class Updater: ObservableObject {
         init(_ message: String) { self.message = message }
     }
 }
+#endif

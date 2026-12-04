@@ -37,7 +37,10 @@ enum ShaderParam {
     static let voiceColor = 61, voiceTint = 64, voiceGlow = 65
     /// Edge glow: the sides that are on (`ScreenSides` raw value: 1 left, 2 right, 4 top, 8 bottom).
     static let edgeSides = 66
-    static let count = 67
+    /// Edge glow: the look (`EdgeGlowLook.shaderIndex`), softness (0...1), the area it frames in this window's
+    /// points (left, bottom, right, top) and the comets' place on their lap (0...1).
+    static let edgeLook = 67, edgeSoftness = 68, edgeFrame = 69, cometProgress = 73
+    static let count = 74
 
     /// Band buffer: levels for mid/left/right, then peaks for mid/left/right.
     static let maxBands = 128
@@ -115,6 +118,10 @@ enum Shaders {
     constant int P_AMBIENT_RECT = \(ShaderParam.ambientRect);
     constant int P_EDGE_RUN = \(ShaderParam.edgeRun);
     constant int P_EDGE_SIDES = \(ShaderParam.edgeSides);
+    constant int P_EDGE_LOOK = \(ShaderParam.edgeLook);
+    constant int P_EDGE_SOFTNESS = \(ShaderParam.edgeSoftness);
+    constant int P_EDGE_FRAME = \(ShaderParam.edgeFrame);
+    constant int P_COMET_PROGRESS = \(ShaderParam.cometProgress);
     constant int P_TEXT_GUARD = \(ShaderParam.textGuard);
     constant int P_BAR_COLUMNS = \(ShaderParam.barColumns);
     constant int P_VOICE_COLOR = \(ShaderParam.voiceColor);
@@ -260,7 +267,8 @@ enum Shaders {
     static float4 edgeGlowAt(constant float *P, constant float *B, thread const Colors &C,
                              bool vertical, int channel, float u, float e, float thickness, float pulse) {
         float level = bandLevelAt(B, channel, int(P[P_EDGE_BANDS]), u);
-        float falloff = pow(clamp(1.0 - e / thickness, 0.0, 1.0), 2.2);
+        // Softness 0 keeps it bright almost all the way in (a crisp edge), 1 fades it quickly (a mist); 0.5 = 2.2.
+        float falloff = pow(clamp(1.0 - e / thickness, 0.0, 1.0), mix(0.35, 4.05, P[P_EDGE_SOFTNESS]));
         float a = clamp((0.8 * pow(level, 1.2) + 0.35 * pulse) * falloff, 0.0, 1.0);
         // A light beam spills out of the screen here, whatever the music is doing, and reaches further in.
         if (C.beam > 0.001) {
@@ -277,6 +285,219 @@ enum Shaders {
         float total = a.a + b.a;
         if (total < 1e-5) return float4(0.0);
         return float4((a.rgb + b.rgb) / total * alpha, alpha);
+    }
+
+    // Neon frame and comets: a line around the screen just inside its edges (the top one just below the menu bar),
+    // with rounded corners. Each half is five pieces: bottom, bottom corner, side, top corner and top; the right half
+    // mirrors the left. Every edge window draws the part that falls inside it, in its own points. Each piece lights
+    // the pixels around it by itself and the brightest wins, so the glow has no seams where one piece meets the next.
+    struct FrameLine {
+        float fl, fb, fr, ft;          // the area it frames
+        float cx, L, B, T, r;          // the middle, the line's left, bottom and top, the corner radius
+        float run, sideRun;            // the bottom (and top) piece's length, the side's
+        float a1, a2, a3, a4, span;    // where each piece starts along the half, and the half's length
+        float uBottomEnd, uSideStart, uSideEnd, uTopStart;   // the band spots where the pieces meet
+        int sides;
+    };
+
+    static FrameLine frameLine(constant float *P, float inset, float radius) {
+        FrameLine f;
+        f.fl = P[P_EDGE_FRAME]; f.fb = P[P_EDGE_FRAME + 1]; f.fr = P[P_EDGE_FRAME + 2]; f.ft = P[P_EDGE_FRAME + 3];
+        f.sides = int(P[P_EDGE_SIDES]);
+        f.cx = (f.fl + f.fr) * 0.5;
+        f.L = f.fl + inset; f.B = f.fb + inset; f.T = f.ft - inset;
+        f.r = clamp(radius, 0.0, max(0.0, min(f.cx - f.L, (f.T - f.B) * 0.5)));
+        const float quarter = 1.5707963;
+        f.run = max(0.0, f.cx - (f.L + f.r));
+        f.sideRun = max(0.0, (f.T - f.r) - (f.B + f.r));
+        f.a1 = f.run; f.a2 = f.a1 + quarter * f.r; f.a3 = f.a2 + f.sideRun; f.a4 = f.a3 + quarter * f.r;
+        f.span = f.a4 + f.run;
+        // The bands as the soft glow lays them out: bass at the bottom middle, the middle of the spectrum at the bottom
+        // corners, treble up the sides to the top corners and back down to the middle along the top.
+        float halfWidth = max(f.cx - f.fl, 1.0), height = max(f.ft - f.fb, 1.0);
+        f.uBottomEnd = 0.5 * f.run / halfWidth;
+        f.uSideStart = 0.5 + 0.5 * (f.B + f.r - f.fb) / height;
+        f.uSideEnd = 0.5 + 0.5 * (f.T - f.r - f.fb) / height;
+        f.uTopStart = f.run / halfWidth;
+        return f;
+    }
+
+    static bool pieceOn(thread const FrameLine &f, int i, bool sideOn) {
+        bool topOn = (f.sides & 4) != 0, bottomOn = (f.sides & 8) != 0;
+        return i == 0 ? bottomOn : i == 1 ? (bottomOn || sideOn) : i == 2 ? sideOn : i == 3 ? (topOn || sideOn) : topOn;
+    }
+
+    struct PieceSpot {
+        float d;   // how far from the piece, in points
+        float m;   // the closest point's place along the half, from the bottom middle, in points
+        float u;   // its spot among the bands
+        float t;   // 0...1 along the piece
+    };
+
+    // A corner runs from angle 0 to a quarter turn. Off its ends, the end nearer in angle is the closest point
+    // (the far side of the circle splits halfway between them, at -3/8 of a turn).
+    static float cornerAngle(float a) {
+        if (a < -2.3561945) a += 6.2831853;
+        return clamp(a, 0.0, 1.5707963);
+    }
+
+    // The point of piece i closest to q (q on the left half).
+    static PieceSpot pieceSpot(thread const FrameLine &f, int i, float2 q) {
+        const float quarter = 1.5707963;
+        PieceSpot s;
+        if (i == 0) {           // bottom, from the middle out to the corner
+            float t = clamp((f.cx - q.x) / max(f.run, 1e-3), 0.0, 1.0);
+            s.d = length(q - float2(f.cx - t * f.run, f.B));
+            s.m = t * f.run; s.t = t; s.u = f.uBottomEnd * t;
+        } else if (i == 1) {    // bottom corner
+            float2 c = float2(f.L + f.r, f.B + f.r);
+            float2 v = q - c;
+            float a = cornerAngle(atan2(-v.x, -v.y));
+            s.d = length(q - (c + f.r * float2(-sin(a), -cos(a))));
+            s.t = a / quarter; s.m = f.a1 + f.r * a; s.u = mix(f.uBottomEnd, f.uSideStart, s.t);
+        } else if (i == 2) {    // side, up to the top corner
+            float t = clamp((q.y - (f.B + f.r)) / max(f.sideRun, 1e-3), 0.0, 1.0);
+            s.d = length(q - float2(f.L, f.B + f.r + t * f.sideRun));
+            s.m = f.a2 + t * f.sideRun; s.t = t; s.u = mix(f.uSideStart, f.uSideEnd, t);
+        } else if (i == 3) {    // top corner
+            float2 c = float2(f.L + f.r, f.T - f.r);
+            float2 v = q - c;
+            float a = cornerAngle(atan2(v.y, -v.x));
+            s.d = length(q - (c + f.r * float2(-cos(a), sin(a))));
+            s.t = a / quarter; s.m = f.a3 + f.r * a; s.u = mix(f.uSideEnd, f.uTopStart, s.t);
+        } else {                // top, from the corner in to the middle
+            float t = clamp((q.x - (f.L + f.r)) / max(f.run, 1e-3), 0.0, 1.0);
+            s.d = length(q - float2(f.L + f.r + t * f.run, f.T));
+            s.m = f.a4 + t * f.run; s.t = t; s.u = f.uTopStart * (1.0 - t);
+        }
+        return s;
+    }
+
+    // Ambient light: the screen's color next to piece i, at pixel p (the corners blend their two edges).
+    static float3 pieceAmbient(constant float *P, constant float4 *ambient, int i, float t, bool left, float2 p) {
+        float screenU = mix(P[P_AMBIENT_RECT], P[P_AMBIENT_RECT + 1], clamp(p.x / P[P_WIDTH], 0.0, 1.0));
+        float screenV = mix(P[P_AMBIENT_RECT + 2], P[P_AMBIENT_RECT + 3], clamp(p.y / P[P_HEIGHT], 0.0, 1.0));
+        float3 side = ambientAt(ambient, left ? 2 : 3, screenV).rgb;
+        if (i == 2) return side;
+        float3 bottom = ambientAt(ambient, 1, screenU).rgb, top = ambientAt(ambient, 0, screenU).rgb;
+        return i == 0 ? bottom : i == 1 ? mix(bottom, side, t) : i == 3 ? mix(side, top, t) : top;
+    }
+
+    // How far in from the nearest glowing edge, in points (the edge windows end at `thickness`).
+    static float frameEdgeDistance(float2 p, constant float *P) {
+        float fl = P[P_EDGE_FRAME], fb = P[P_EDGE_FRAME + 1], fr = P[P_EDGE_FRAME + 2], ft = P[P_EDGE_FRAME + 3];
+        int sides = int(P[P_EDGE_SIDES]);
+        float e = 1e6;
+        if ((sides & 1) != 0) e = min(e, p.x - fl);
+        if ((sides & 2) != 0) e = min(e, fr - p.x);
+        if ((sides & 4) != 0) e = min(e, ft - p.y);
+        if ((sides & 8) != 0) e = min(e, p.y - fb);
+        return max(e, 0.0);
+    }
+
+    // A line's light at distance d: a bright core and a bloom that softness spreads further in.
+    static float lineLight(float d, float width, float softness, float thickness) {
+        float core = exp(-(d * d) / (width * width));
+        float bloom = exp(-d / mix(2.5, max(3.0, 0.4 * thickness), softness));
+        return 0.95 * core + 0.6 * bloom;
+    }
+
+    // Light beams spill in from every glowing edge where the screen shows one, as with the soft glow. Worked out
+    // for each edge at every pixel, so the edge windows agree where they meet.
+    static float4 withBeams(float4 c, float2 p, constant float *P, constant float4 *ambient, thread const Colors &C,
+                            float thickness) {
+        if (!C.ambient) return c;
+        float fl = P[P_EDGE_FRAME], fb = P[P_EDGE_FRAME + 1], fr = P[P_EDGE_FRAME + 2], ft = P[P_EDGE_FRAME + 3];
+        int sides = int(P[P_EDGE_SIDES]);
+        float screenU = mix(P[P_AMBIENT_RECT], P[P_AMBIENT_RECT + 1], clamp(p.x / P[P_WIDTH], 0.0, 1.0));
+        float screenV = mix(P[P_AMBIENT_RECT + 2], P[P_AMBIENT_RECT + 3], clamp(p.y / P[P_HEIGHT], 0.0, 1.0));
+        // Bits of `sides`, the ambient edge each reads (0 top, 1 bottom, 2 left, 3 right) and how far in p is.
+        int bits[4] = { 4, 8, 1, 2 };
+        float dist[4] = { ft - p.y, p.y - fb, p.x - fl, fr - p.x };
+        float spill = 0.0, weight = 0.0;
+        float3 color = float3(0.0);
+        for (int i = 0; i < 4; i++) {
+            if ((sides & bits[i]) == 0) continue;
+            float4 a = ambientAt(ambient, i, i < 2 ? screenU : screenV);
+            float s = a.a * pow(clamp(1.0 - dist[i] / thickness, 0.0, 1.0), 1.4);
+            if (s <= 1e-4) continue;
+            spill = 1.0 - (1.0 - spill) * (1.0 - s);
+            color += a.rgb * s;
+            weight += s;
+        }
+        if (weight <= 1e-5) return c;
+        return c + float4(color / weight * spill, spill) * (1.0 - c.a);
+    }
+
+    // Neon frame: a tube of light just inside the edges, brighter and thicker where its bands are loud.
+    // Comets (`comets` true): two a side rise from the bottom middle, up the sides and over the top corners, fading
+    // as they meet their twins at the top middle. Their tails grow with the loudness; a faint line shows the way.
+    static float4 frameAt(float2 p, constant float *P, constant float *B, thread const Colors &C, constant float4 *ambient,
+                          bool vertical, float thickness, float pulseLeft, float pulseRight, bool comets) {
+        float inset = min(6.0, thickness * 0.25);
+        FrameLine f = frameLine(P, inset, min(18.0, max(0.0, thickness - inset - 4.0)));
+        bool left = p.x < f.cx;
+        bool sideOn = (f.sides & (left ? 1 : 2)) != 0;
+        float2 q = float2(left ? p.x : 2.0 * f.cx - p.x, p.y);   // the right half mirrors the left
+        float edgeDistance = frameEdgeDistance(p, P);
+        // Nothing reaches the inner side of the edge windows, so nothing is cut off there.
+        float fade = 1.0 - smoothstep(0.5 * thickness, thickness, edgeDistance);
+        int channel = left ? 1 : 2;
+        int bands = int(P[P_EDGE_BANDS]);
+        float loud = left ? P[P_METER_L] : P[P_METER_R];
+        float pulse = left ? pulseLeft : pulseRight;
+        float softness = P[P_EDGE_SOFTNESS];
+        float spread = mix(2.5, max(3.0, 0.4 * thickness), softness);
+        float sound = smoothstep(0.0, comets ? 0.08 : 0.1, loud);
+        float energy = sound * clamp(0.4 + 0.8 * loud + 0.45 * pulse, 0.0, 1.3);
+        float tail = f.span * (0.07 + 0.10 * loud);
+        // The pieces' light adds up as a power-4 sum: about the brightest piece's, but smooth where two meet.
+        float power = 0.0, weight = 0.0;
+        float3 sum = float3(0.0);
+        for (int i = 0; i < 5; i++) {
+            if (!pieceOn(f, i, sideOn)) continue;
+            PieceSpot s = pieceSpot(f, i, q);
+            float level = bandLevelAt(B, channel, bands, s.u);
+            float a, hot;
+            if (comets) {
+                float width = 1.4 + 1.6 * loud;
+                float light = 0.0;
+                hot = 0.0;
+                for (int k = 0; k < 2; k++) {
+                    float at = fract(P[P_COMET_PROGRESS] + 0.5 * float(k));
+                    float life = smoothstep(0.0, 0.05, at) * (1.0 - smoothstep(0.82, 1.0, at));
+                    float behind = at * f.span - s.m;            // > 0: in the tail
+                    // Ahead of the head the light rounds off like a ball; behind it, it trails away.
+                    float dist = behind >= 0.0 ? s.d : length(float2(s.d, behind));
+                    float along = behind >= 0.0 ? exp(-behind / tail) : 1.0;
+                    float core = exp(-(dist * dist) / (width * width));
+                    light = max(light, (0.95 * core + 0.6 * exp(-dist / spread)) * along * life);
+                    float fromHead = length(float2(s.d, behind));
+                    hot = max(hot, exp(-(fromHead * fromHead) / 64.0) * life);
+                }
+                float track = 0.1 * level * sound * lineLight(s.d, width, softness, thickness);
+                a = clamp((light * energy + track) * fade, 0.0, 1.0);
+                hot *= 0.7;
+            } else {
+                float glow = clamp(0.22 * sound + 0.85 * pow(level, 0.85) + 0.3 * pulse, 0.0, 1.25);
+                float width = 1.1 + 1.6 * level;
+                a = clamp(lineLight(s.d, width, softness, thickness) * glow * fade, 0.0, 1.0);
+                // The middle of the tube runs white-hot.
+                hot = 0.55 * exp(-(s.d * s.d) / (width * width)) * min(glow, 1.0);
+            }
+            if (a <= 1e-3) continue;
+            Colors here = C;
+            if (C.ambient) here.here = pieceAmbient(P, ambient, i, s.t, left, p);
+            float3 col = vertical ? pal(here, 0.3 + 0.7 * (comets ? loud : level)) : pal(here, s.u);
+            col = mix(col, float3(1.0), hot);
+            float a4 = a * a * a * a;
+            power += a4;
+            sum += col * a4;
+            weight += a4;
+        }
+        float alpha = min(1.0, pow(power, 0.25));
+        float4 c = weight > 1e-12 ? float4(sum / weight * alpha, alpha) : float4(0.0);
+        return withBeams(c, p, P, ambient, C, thickness);
     }
 
     // Ambient light: find where this pixel is on the screen and take the screen's color next to it.
@@ -326,6 +547,10 @@ enum Shaders {
             float W = P[P_WIDTH];
             float thickness = P[P_EDGE_THICKNESS];
             float pulseLeft = pulseL.a / 0.92, pulseRight = pulseR.a / 0.92;
+            int look = int(P[P_EDGE_LOOK]);
+            if (look != 0) {
+                return frameAt(float2(x, y), P, B, C, ambient, vertical, thickness, pulseLeft, pulseRight, look == 2);
+            }
             // Up the sides the bands run from the middle (0.5) to treble (1) at the top corners.
             float run = P[P_EDGE_RUN] > 0.5 ? P[P_EDGE_RUN] : H;
             if (edge == 1) {

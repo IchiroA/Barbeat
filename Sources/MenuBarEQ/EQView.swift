@@ -133,6 +133,9 @@ final class EQView: NSView {
     var edgeRun: CGFloat = 0
     /// Edge glow: the sides that glow, so the bottom and top windows only draw the corners of sides that are on.
     var edgeSides: ScreenSides = .all
+    /// Edge glow: the area the glow frames (its screen, up to the bottom of the menu bar), in this window's points.
+    /// The neon frame and the comets run around it, each window drawing its own part.
+    var edgeFrame: CGRect = .zero
     private let settings: Settings
     /// This window's next drawable, got ahead of time off the main thread.
     private lazy var drawables: DrawableSource = {
@@ -281,7 +284,9 @@ final class EQView: NSView {
     private func prepareFrame() -> Bool {
         guard let analyzer, bounds.width > 0, bounds.height > 0 else { return false }
         let style = settings.style
-        let colors = FrameColors.current(settings: settings, display: window?.screen?.displayID, time: CACurrentMediaTime())
+        let now = CACurrentMediaTime()
+        var colors = FrameColors.current(settings: settings, display: window?.screen?.displayID, time: now)
+        if edge > 0 { colors = Self.edgeGlowColors(colors, settings: settings, time: now) }
         gradient = colors.gradient
         let ambientColors = colors.ambient
         let palette = gradient
@@ -295,7 +300,15 @@ final class EQView: NSView {
         set(ShaderParam.scale, scale)
         set(ShaderParam.style, CGFloat(style.shaderIndex))
         set(ShaderParam.showPeaks, settings.showPeaks ? 1 : 0)
-        set(ShaderParam.axis, palette.axis == .vertical ? 0 : 1)
+        var byHeight = palette.axis == .vertical
+        if edge > 0 {
+            switch settings.edgeGlowColorBy {
+            case .auto: break
+            case .place: byHeight = false
+            case .loudness: byHeight = true
+            }
+        }
+        set(ShaderParam.axis, byHeight ? 0 : 1)
         set(ShaderParam.stopCount, CGFloat(gradient.stops.count))
         set(ShaderParam.stereo, stereo ? 1 : 0)
         set(ShaderParam.brightness, settings.brightness)
@@ -303,6 +316,14 @@ final class EQView: NSView {
         set(ShaderParam.edgeThickness, edge >= 3 ? height : min(width, height))
         set(ShaderParam.edgeRun, edgeRun)
         set(ShaderParam.edgeSides, CGFloat(edgeSides.rawValue))
+        set(ShaderParam.edgeLook, CGFloat(edge > 0 ? settings.edgeGlowLook.shaderIndex : 0))
+        set(ShaderParam.edgeSoftness, settings.edgeGlowSoftness)
+        let frame = edgeFrame.width > 0 && edgeFrame.height > 0 ? edgeFrame : bounds
+        set(ShaderParam.edgeFrame, frame.minX)
+        set(ShaderParam.edgeFrame + 1, frame.minY)
+        set(ShaderParam.edgeFrame + 2, frame.maxX)
+        set(ShaderParam.edgeFrame + 3, frame.maxY)
+        params[ShaderParam.cometProgress] = Float(EdgeGlowMotion.shared.progress)
         set(ShaderParam.textGuard, edge == 0 && settings.readableMenuBar ? (MenuBarText.isLight ? 1 : 2) : 0)
         set(ShaderParam.edgeBands, CGFloat(min(analyzer.left.count, ShaderParam.maxBands)))
         set(ShaderParam.barColumns, barColumns)
@@ -405,6 +426,21 @@ final class EQView: NSView {
         }
         set(ShaderParam.waterfallColumn, 2)
         return true
+    }
+
+    /// The edge glow's colors when it has its own: a palette (with the color drift) or one color.
+    /// Either way the screen's colors (Screen colors) stay with the bars.
+    private static func edgeGlowColors(_ bars: FrameColors, settings: Settings, time: Double) -> FrameColors {
+        switch settings.edgeGlowColors {
+        case .bars:
+            return bars
+        case .palette:
+            let palette = settings.edgeGlowPalette == .screen ? Palette.neon : settings.edgeGlowPalette
+            return FrameColors(gradient: ResolvedGradient(palette: palette, drift: settings.colorDrift, time: time), ambient: nil)
+        case .single:
+            let color = settings.edgeGlowColor.rgb
+            return FrameColors(gradient: ResolvedGradient(stops: [(0, color), (1, color)], axis: .vertical), ambient: nil)
+        }
     }
 
     /// Ambient light: copies the screen's edge colors, and where this window sits on its screen
