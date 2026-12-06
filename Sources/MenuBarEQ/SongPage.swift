@@ -2,11 +2,15 @@
 import AppKit
 import SwiftUI
 import Combine
+import CoreImage
 
 // The song page: pressing Identify Song covers the screen while Shazam listens, then shows a page about the song it
 // found: the cover, title, artist, album, release date, length, writers and ISRC, links to Apple Music, the video and
 // Shazam, colors from the cover, and Barbeat's own live readings (tempo, spectrum, voice, loudness).
 // Esc, or a click anywhere but a button, closes it; it fades out by itself when the song ends.
+// Along the bottom runs Barbeat's own strip (its style, in the cover's colors), and the cover, blurred, drifts behind it all.
+// Left alone for a while, the page goes ambient, like a screen saver: the buttons and readings fade, the cover and title
+// grow, and the strip gets taller; moving the mouse brings everything back.
 // The layout is drawn for a 1440 x 900 point screen and scaled to the screen it opens on.
 
 // MARK: - Live readings
@@ -15,7 +19,7 @@ import Combine
 final class SongPageLive {
     static let shared = SongPageLive()
 
-    private(set) var floor = [Float](repeating: 0, count: 72)
+    /// The Spectrum tile's bars.
     private(set) var tile = [Float](repeating: 0, count: 22)
     private(set) var meterLeft: Float = 0
     private(set) var meterRight: Float = 0
@@ -30,7 +34,6 @@ final class SongPageLive {
     private(set) var voiceLevel: Float = 0
 
     func update(levels: [Float], meterLeft: Float, meterRight: Float, tempo: BeatTracker, voice: Float, voiceLevel: Float) {
-        Self.resample(levels, into: &floor)
         Self.resample(levels, into: &tile)
         self.meterLeft = meterLeft
         self.meterRight = meterRight
@@ -63,12 +66,42 @@ final class SongPageLive {
     }
 }
 
+/// The strip along the bottom of the page: an `EQView` like the menu bar's, drawn by the render loop.
+enum SongPageStrip {
+    /// The strip on screen (nil while the page is closed).
+    static weak var view: EQView?
+    /// What it draws from: the render loop's analyzer and sparks, handed over every frame while the page is up.
+    private(set) static weak var analyzer: SpectrumAnalyzer?
+    private(set) static weak var sparks: SparkSystem?
+
+    static func feed(analyzer: SpectrumAnalyzer, sparks: SparkSystem) {
+        self.analyzer = analyzer
+        self.sparks = sparks
+        if let view, view.analyzer == nil {
+            view.analyzer = analyzer
+            view.sparks = sparks
+        }
+    }
+
+    /// A strip of this size in these colors, drawn once offscreen (for `--song-snapshot`).
+    static func picture(size: CGSize, colors: [RGB]) -> CGImage? {
+        let strip = EQView(settings: .shared)
+        strip.pageColors = PagePalette(colors: colors).stripColors
+        strip.analyzer = analyzer
+        strip.sparks = sparks
+        strip.frame = CGRect(origin: .zero, size: size)
+        return strip.snapshotImage()
+    }
+}
+
 // MARK: - Cover, colors and history
 
 /// The found song's cover, downloaded once, and a few vivid colors from it.
 final class CoverArt: ObservableObject {
     @Published private(set) var image: NSImage?
     @Published private(set) var colors: [RGB] = CoverArt.barbeat
+    /// The cover small and blurred, for the page's backdrop (scaled up, it stays smooth and costs next to nothing).
+    @Published private(set) var backdrop: NSImage?
     /// The cover being shown or loaded.
     private(set) var url: URL?
 
@@ -80,17 +113,41 @@ final class CoverArt: ObservableObject {
         guard url != self.url else { return }
         self.url = url
         image = nil
+        backdrop = nil
         colors = Self.barbeat
         guard let url else { return }
         URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
             guard let data, let image = NSImage(data: data) else { return }
             let colors = Self.colors(of: image)
+            let backdrop = Self.backdrop(of: image)
             DispatchQueue.main.async {
                 guard let self, self.url == url else { return }
                 self.image = image
+                self.backdrop = backdrop
                 if let colors { self.colors = colors }
             }
         }.resume()
+    }
+
+    /// The cover at 128 x 128, blurred and a little more colorful.
+    static func backdrop(of image: NSImage) -> NSImage? {
+        guard let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let side = 128
+        guard let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(picture, in: CGRect(x: 0, y: 0, width: side, height: side))
+        guard let small = ctx.makeImage() else { return nil }
+        let extent = CGRect(x: 0, y: 0, width: side, height: side)
+        let blurred = CIImage(cgImage: small)
+            .clampedToExtent()
+            .applyingGaussianBlur(sigma: 5)
+            .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.3])
+            .cropped(to: extent)
+        guard let output = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.sRGB)!])
+            .createCGImage(blurred, from: extent) else { return nil }
+        return NSImage(cgImage: output, size: NSSize(width: side, height: side))
     }
 
     /// Up to five vivid colors, darkest first (nil for a cover without color).
@@ -151,6 +208,20 @@ final class SongPage: NSObject, ObservableObject {
     private var quietSince: Date?
     /// Drawing a `--song-snapshot`: the live readings are wanted though no window is up.
     private var snapshotting = false
+    /// The strip drawn offscreen for a snapshot (the Metal view itself doesn't show in a SwiftUI render).
+    private(set) var stripSnapshot: CGImage?
+    /// Ambient mode: after a while with no mouse or keyboard, the song's page drops its buttons and readings and
+    /// shows the cover, title and strip large, like a screen saver. Any input brings the page back.
+    @Published private(set) var ambient = false
+    /// When the page last came out of ambient mode (the click that wakes it doesn't close it).
+    private var wokeAt: CFTimeInterval = 0
+    private var shownAt = Date()
+    private var inputMonitors: [Any] = []
+    /// How long without input before the page goes ambient. `--song-ambient-after N` changes it, for testing.
+    static let ambientAfter: TimeInterval = {
+        let args = CommandLine.arguments
+        return args.firstIndex(of: "--song-ambient-after").flatMap { $0 + 1 < args.count ? Double(args[$0 + 1]) : nil } ?? 30
+    }()
     /// The render loop fills `SongPageLive` (and runs the beat clock) while this is true.
     var wantsLive: Bool { isShowing || snapshotting }
     private let verbose = CommandLine.arguments.contains("--verbose") || CommandLine.arguments.contains("--identify")
@@ -222,6 +293,18 @@ final class SongPage: NSObject, ObservableObject {
         }
     }
 
+    /// The page's colors: the shown song's cover colors; Barbeat's own while listening or before the cover has loaded.
+    var colors: [RGB] {
+        if case .song(let song, _) = display(for: identifier.state), cover.url == song.artworkURL { return cover.colors }
+        return CoverArt.barbeat
+    }
+
+    /// The song's page is in ambient mode (the other pages are already quiet, so they never are).
+    var showsAmbient: Bool {
+        guard ambient, case .song = display(for: identifier.state) else { return false }
+        return true
+    }
+
     /// Now Playing after a miss: the last song while it should still be playing, else waiting for the next one.
     private func holdOrWait() -> Display {
         if let last = lastFound, !Self.hasEnded(last) { return .song(last, checking: false) }
@@ -251,12 +334,17 @@ final class SongPage: NSObject, ObservableObject {
         let view = SongPageView(identifier: identifier, cover: cover, history: history, page: self,
                                 onClose: { [weak self] in self?.close() },
                                 onBackgroundTap: { [weak self, weak window] in
-                                    if window?.takesClicks ?? false { self?.close() }
+                                    guard let self, window?.takesClicks ?? false else { return }
+                                    // A click on the ambient page (or the one that just woke it) only wakes it.
+                                    if self.ambient || CACurrentMediaTime() - self.wokeAt < 0.8 { self.wake() } else { self.close() }
                                 })
         window.contentView = NSHostingView(rootView: view)
         window.alphaValue = 0
         self.window = window
         isShowing = true
+        ambient = false
+        shownAt = Date()
+        watchInput()
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
@@ -277,14 +365,60 @@ final class SongPage: NSObject, ObservableObject {
         quietSince = nil
         timer?.invalidate()
         timer = nil
+        stopWatchingInput()
         if identifier.isListening { identifier.cancel() }
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.3
             window.animator().alphaValue = 0
         }, completionHandler: { [weak self] in
             window.orderOut(nil)
-            if self?.window === window { self?.window = nil }
+            if self?.window === window {
+                self?.window = nil
+                self?.ambient = false
+            }
         })
+    }
+
+    // MARK: Ambient mode
+
+    /// Mouse and keyboard on the page (and mouse moves anywhere) wake it from ambient mode right away.
+    private func watchInput() {
+        guard inputMonitors.isEmpty else { return }
+        let local: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDown, .rightMouseDown, .leftMouseDragged, .scrollWheel, .keyDown]
+        if let monitor = NSEvent.addLocalMonitorForEvents(matching: local, handler: { [weak self] event in
+            self?.wake()
+            return event
+        }) { inputMonitors.append(monitor) }
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown, .scrollWheel], handler: { [weak self] _ in
+            self?.wake()
+        }) { inputMonitors.append(monitor) }
+    }
+
+    private func stopWatchingInput() {
+        inputMonitors.forEach(NSEvent.removeMonitor)
+        inputMonitors = []
+    }
+
+    /// Brings the buttons and readings back.
+    func wake() {
+        guard ambient else { return }
+        wokeAt = CACurrentMediaTime()
+        if verbose { print("song page: awake") }
+        withAnimation(.easeOut(duration: 0.45)) { ambient = false }
+    }
+
+    /// Seconds since the last mouse or keyboard input anywhere.
+    private static var idleSeconds: TimeInterval {
+        CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+    }
+
+    /// Called every second: the song's page goes ambient once nobody has touched anything for `ambientAfter`.
+    private func checkAmbient(now: Date) {
+        guard !ambient, case .song = display(for: identifier.state), now.timeIntervalSince(shownAt) >= Self.ambientAfter,
+              Self.idleSeconds >= Self.ambientAfter else { return }
+        if verbose { print("song page: ambient") }
+        withAnimation(.easeInOut(duration: 1.4)) { ambient = true }
+        NSCursor.setHiddenUntilMouseMoves(true)
     }
 
     private func stateChanged(_ state: SongIdentifier.State) {
@@ -319,6 +453,7 @@ final class SongPage: NSObject, ObservableObject {
 
     private func tick() {
         let now = Date()
+        checkAmbient(now: now)
         let live = SongPageLive.shared
         let sound = max(live.meterLeft, live.meterRight) > 0.04
         if sound {
@@ -366,6 +501,7 @@ final class SongPage: NSObject, ObservableObject {
         let args = CommandLine.arguments
         showLyrics = args.contains("--song-lyrics")
         staysUp = args.contains("--song-stay-up") || kind == "waiting"
+        ambient = args.contains("--song-ambient")
         let delay = args.firstIndex(of: "--snapshot-delay").flatMap { $0 + 1 < args.count ? Double(args[$0 + 1]) : nil } ?? 3
         if waitForMatch {
             var waited = 0.0
@@ -432,6 +568,11 @@ final class SongPage: NSObject, ObservableObject {
                 let parts = args[i + 1].split(separator: "x").compactMap { Double($0) }
                 if parts.count == 2 { size = CGSize(width: parts[0], height: parts[1]) }
             }
+            let s = min(size.width / 1440, size.height / 900)
+            stripSnapshot = SongPageStrip.picture(
+                size: CGSize(width: size.width - SongPageView.stripInset * 2 * s,
+                             height: SongPageView.stripHeight(ambient: showsAmbient) * s),
+                colors: colors)
             let view = SongPageView(identifier: identifier, cover: cover, history: history, page: self,
                                     onClose: {}, onBackgroundTap: {})
                 .frame(width: size.width, height: size.height)
@@ -467,6 +608,8 @@ private final class SongPageWindow: NSPanel {
         // Opens on the desktop in use, also over an app in full screen.
         collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]
         appearance = NSAppearance(named: .darkAqua)
+        // Mouse moves wake the page from ambient mode.
+        acceptsMouseMovedEvents = true
         setFrame(screen.frame, display: false)
     }
 
@@ -513,6 +656,8 @@ private struct PagePalette {
         // Black text needs the fill at 0.2 or above for 5:1; below that white reads better.
         return PrimaryStyle(fill: fill.color, text: luminance >= 0.2 ? PageColors.onColor : .white)
     }
+    /// The strip's colors: the cover's, darkest (bass) to brightest, across the frequencies.
+    var stripColors: ResolvedGradient { ResolvedGradient(stops: GradientMath.evenlySpaced(colors), axis: .horizontal) }
     var glow: Color { colors[colors.count / 2].color.opacity(0.34) }
     var glowStrong: Color { colors[colors.count / 2].color.opacity(0.75) }
     var frame: Color { colors[min(1, colors.count - 1)].color.opacity(0.55) }
@@ -548,33 +693,46 @@ struct SongPageView: View {
     let onClose: () -> Void
     let onBackgroundTap: () -> Void
 
+    /// The strip's height in design points: low under the page, tall when it's ambient.
+    static func stripHeight(ambient: Bool) -> CGFloat { ambient ? 250 : 104 }
+    /// The strip's distance from the screen's sides and bottom.
+    static let stripInset: CGFloat = 24
+
     var body: some View {
         GeometryReader { geo in
             let s = min(geo.size.width / 1440, geo.size.height / 900)
-            let palette = PagePalette(colors: colors)
+            let palette = PagePalette(colors: page.colors)
+            let ambient = page.showsAmbient
             ZStack {
                 PageColors.background
-                Ellipse()
-                    .fill(palette.glow)
-                    .frame(width: geo.size.width * 0.7, height: geo.size.height * 0.9)
-                    .blur(radius: 140 * s)
-                    .position(x: geo.size.width * 0.25, y: geo.size.height * 0.25)
+                if let backdrop {
+                    Backdrop(image: backdrop)
+                        .transition(.opacity)
+                } else {
+                    Ellipse()
+                        .fill(palette.glow)
+                        .frame(width: geo.size.width * 0.7, height: geo.size.height * 0.9)
+                        .blur(radius: 140 * s)
+                        .position(x: geo.size.width * 0.25, y: geo.size.height * 0.25)
+                        .transition(.opacity)
+                }
                 RoundedRectangle(cornerRadius: 20 * s)
                     .strokeBorder(palette.frame, lineWidth: 1)
                     .shadow(color: palette.glow, radius: 18 * s)
                     .padding(10 * s)
                 VStack(spacing: 0) {
                     Spacer(minLength: 0)
-                    LiveBars(source: .floor, palette: palette, gap: 4 * s, corner: 3 * s)
-                        .frame(height: 96 * s)
-                        .padding(.horizontal, 24 * s)
-                        .padding(.bottom, 18 * s)
-                        .opacity(0.55)
+                    PageStripView(palette: palette, snapshot: page.stripSnapshot)
+                        .frame(height: Self.stripHeight(ambient: ambient) * s)
+                        .padding(.horizontal, Self.stripInset * s)
+                        .padding(.bottom, 14 * s)
+                        .opacity(ambient ? 1 : 0.85)
                 }
                 content(palette: palette)
                     .frame(width: 1440 * s, height: 900 * s)
                     .position(x: geo.size.width / 2, y: geo.size.height / 2)
             }
+            .animation(.easeInOut(duration: 1.2), value: backdrop)
             .frame(width: geo.size.width, height: geo.size.height)
             .contentShape(Rectangle())
             .onTapGesture(perform: onBackgroundTap)
@@ -585,19 +743,26 @@ struct SongPageView: View {
         .ignoresSafeArea()
     }
 
-    /// The shown song's cover colors; Barbeat's own while listening or before the cover has loaded.
-    private var colors: [RGB] {
-        if case .song(let song, _) = page.display(for: identifier.state), cover.url == song.artworkURL { return cover.colors }
-        return CoverArt.barbeat
+    /// The shown song's blurred cover (nil while listening, or before the cover has loaded).
+    private var backdrop: NSImage? {
+        if case .song(let song, _) = page.display(for: identifier.state), cover.url == song.artworkURL { return cover.backdrop }
+        return nil
     }
 
     @ViewBuilder private func content(palette: PagePalette) -> some View {
         switch page.display(for: identifier.state) {
         case .song(let song, let checking):
             // The same song found again (Now Playing's checks) keeps its page; a new one gets a fresh page.
-            FoundPage(song: song, checking: checking, cover: cover, history: history, identifier: identifier, page: page,
-                      palette: palette, onClose: onClose)
-                .id([song.title, song.artist ?? ""])
+            if page.ambient {
+                AmbientPage(song: song, cover: cover, page: page, palette: palette)
+                    .id([song.title, song.artist ?? ""])
+                    .transition(.opacity)
+            } else {
+                FoundPage(song: song, checking: checking, cover: cover, history: history, identifier: identifier, page: page,
+                          palette: palette, onClose: onClose)
+                    .id([song.title, song.artist ?? ""])
+                    .transition(.opacity)
+            }
         case .listening(let since):
             ListeningPage(since: since, waiting: false, nowPlaying: page.staysUp, palette: palette,
                           onCancel: { identifier.cancel() })
@@ -700,7 +865,9 @@ private struct FoundPage: View {
         }
     }
 
-    private var titleSize: CGFloat {
+    private var titleSize: CGFloat { Self.titleSize(for: song) }
+
+    static func titleSize(for song: SongInfo) -> CGFloat {
         switch song.title.count {
         case ..<17: return 80
         case ..<27: return 66
@@ -716,8 +883,10 @@ private struct FoundPage: View {
         return calendar
     }
 
-    private var albumLine: String {
-        let year = song.releaseDate.map { String(Self.utc.component(.year, from: $0)) }
+    private var albumLine: String { Self.albumLine(for: song) }
+
+    static func albumLine(for song: SongInfo) -> String {
+        let year = song.releaseDate.map { String(utc.component(.year, from: $0)) }
         return [song.album, year].compactMap { $0 }.joined(separator: " · ")
     }
 
@@ -777,7 +946,7 @@ private struct FoundPage: View {
                 HStack(spacing: 12 * s) {
                     TempoTile(palette: palette)
                     Tile(title: "Spectrum") {
-                        LiveBars(source: .tile, palette: palette, gap: 3 * s, corner: 2 * s)
+                        LiveBars(palette: palette, gap: 3 * s, corner: 2 * s)
                             .frame(height: 64 * s)
                     }
                     if VoiceSettings.shared.enabled { VoiceTile(palette: palette) }
@@ -875,6 +1044,8 @@ private struct CoverView: View {
     let image: NSImage?
     let palette: PagePalette
     let label: String
+    /// Its side in design points.
+    var size: CGFloat = 360
     @Environment(\.pageScale) private var s
 
     var body: some View {
@@ -899,24 +1070,26 @@ private struct CoverView: View {
                     ZStack {
                         LinearGradient(colors: palette.colors.map(\.color), startPoint: .topLeading, endPoint: .bottomTrailing)
                         Image(systemName: "music.note")
-                            .font(.system(size: 110 * s, weight: .bold))
+                            .font(.system(size: size * 0.3 * s, weight: .bold))
                             .foregroundStyle(Color.white.opacity(0.55))
                     }
                 }
             }
-            .frame(width: 360 * s, height: 360 * s)
+            .frame(width: size * s, height: size * s)
             .clipShape(RoundedRectangle(cornerRadius: 18 * s))
             .shadow(color: .black.opacity(0.55), radius: 30 * s, y: 24 * s)
             .accessibilityElement()
             .accessibilityLabel(label)
         }
-        .frame(width: 360 * s, height: 360 * s)
+        .frame(width: size * s, height: size * s)
     }
 }
 
 private struct SongProgress: View {
     let song: SongInfo
     let palette: PagePalette
+    /// The line saying where the time comes from.
+    var caption = true
     @Environment(\.pageScale) private var s
 
     var body: some View {
@@ -938,9 +1111,11 @@ private struct SongProgress: View {
                         .font(.system(size: 14 * s).monospacedDigit())
                         .foregroundStyle(PageColors.muted)
                 }
-                Text("Follows the song from where Shazam matched it")
-                    .font(.system(size: 13 * s))
-                    .foregroundStyle(PageColors.label)
+                if caption {
+                    Text("Follows the song from where Shazam matched it")
+                        .font(.system(size: 13 * s))
+                        .foregroundStyle(PageColors.label)
+                }
             }
         }
     }
@@ -1110,10 +1285,8 @@ private struct LoudnessTile: View {
     }
 }
 
-/// Bars that follow what Barbeat hears: along the bottom of the page, or in the Spectrum tile.
+/// The Spectrum tile's bars, following what Barbeat hears.
 private struct LiveBars: View {
-    enum Source { case floor, tile }
-    let source: Source
     let palette: PagePalette
     let gap: CGFloat
     let corner: CGFloat
@@ -1122,7 +1295,7 @@ private struct LiveBars: View {
         TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
             Canvas { context, size in
                 let live = SongPageLive.shared
-                let levels = source == .floor ? live.floor : live.tile
+                let levels = live.tile
                 let n = levels.count
                 guard n > 0, size.width > 0 else { return }
                 let width = (size.width - gap * CGFloat(n - 1)) / CGFloat(n)
@@ -1131,6 +1304,230 @@ private struct LiveBars: View {
                     let rect = CGRect(x: CGFloat(i) * (width + gap), y: size.height - height, width: width, height: height)
                     let color = palette.at(CGFloat(i) / CGFloat(max(1, n - 1)))
                     context.fill(Path(roundedRect: rect, cornerRadius: min(corner, width / 2)), with: .color(color))
+                }
+            }
+        }
+    }
+}
+
+// MARK: Strip and backdrop
+
+/// Barbeat's strip along the bottom: the live Metal view, or its picture in a snapshot.
+private struct PageStripView: View {
+    let palette: PagePalette
+    let snapshot: CGImage?
+
+    var body: some View {
+        if let snapshot {
+            Image(decorative: snapshot, scale: 1).resizable()
+        } else {
+            PageStrip(palette: palette)
+        }
+    }
+}
+
+private struct PageStrip: NSViewRepresentable {
+    let palette: PagePalette
+
+    func makeNSView(context: Context) -> EQView {
+        let view = EQView(settings: .shared)
+        view.pageColors = palette.stripColors
+        view.analyzer = SongPageStrip.analyzer
+        view.sparks = SongPageStrip.sparks
+        SongPageStrip.view = view
+        return view
+    }
+
+    func updateNSView(_ view: EQView, context: Context) {
+        view.pageColors = palette.stripColors
+        SongPageStrip.view = view
+    }
+
+    static func dismantleNSView(_ view: EQView, coordinator: ()) {
+        if SongPageStrip.view === view { SongPageStrip.view = nil }
+    }
+}
+
+/// The cover, blurred, filling the screen behind everything: it drifts and turns slowly, and brightens on the beat.
+private struct Backdrop: View {
+    let image: NSImage
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
+                let t = context.date.timeIntervalSinceReferenceDate
+                let pulse = SongPageLive.shared.pulse
+                // Big enough to cover the screen however it's turned and moved.
+                let side = max(w, h) * 1.32
+                ZStack {
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: side, height: side)
+                        .scaleEffect(1 + 0.06 * sin(t / 23) + 0.02 * pulse)
+                        .rotationEffect(.degrees(5 * sin(t / 41)))
+                        .offset(x: w * 0.04 * sin(t / 29), y: h * 0.04 * cos(t / 37))
+                        .opacity(0.4 + 0.12 * pulse)
+                    // Darker toward the bottom, so the page and the strip read on any cover.
+                    LinearGradient(colors: [.black.opacity(0.42), .black.opacity(0.58), .black.opacity(0.78)],
+                                   startPoint: .top, endPoint: .bottom)
+                }
+                .frame(width: w, height: h)
+            }
+        }
+        .clipped()
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: Ambient
+
+/// The song's page left alone: the cover, title and artist large, where the song is, and the beat, with a clock.
+/// Everything drifts a little over the minutes, so nothing sits still on the screen for hours.
+private struct AmbientPage: View {
+    let song: SongInfo
+    @ObservedObject var cover: CoverArt
+    @ObservedObject var page: SongPage
+    let palette: PagePalette
+    @Environment(\.pageScale) private var s
+    #if !APP_STORE
+    @ObservedObject private var lyrics = LyricsStore.shared
+    #endif
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 4)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            layout
+                .offset(x: 16 * s * sin(t / 131), y: 10 * s * sin(t / 97))
+                .animation(.linear(duration: 4), value: t)
+        }
+    }
+
+    private var layout: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: 12 * s) {
+                BarbeatMark().frame(width: 22 * s, height: 22 * s)
+                Text("Now playing")
+                    .font(.system(size: 15 * s, weight: .semibold))
+                    .foregroundStyle(PageColors.muted)
+                Spacer()
+                AmbientClock()
+            }
+            Spacer(minLength: 0)
+            HStack(alignment: .center, spacing: 56 * s) {
+                CoverView(image: coverImage, palette: palette, label: coverLabel, size: 420)
+                Group {
+                    #if !APP_STORE
+                    if page.showLyrics { lyricsSide } else { details }
+                    #else
+                    details
+                    #endif
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 34 * s)
+        .padding(.horizontal, 64 * s)
+        .padding(.bottom, (SongPageView.stripHeight(ambient: true) + 40) * s)
+    }
+
+    private var coverImage: NSImage? { cover.url == song.artworkURL ? cover.image : nil }
+    private var coverLabel: String { "Cover of " + (song.album ?? song.title) + (song.artist.map { " by \($0)" } ?? "") }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 12 * s) {
+            let size = FoundPage.titleSize(for: song) * 1.15
+            Text(song.title)
+                .font(.system(size: size * s, weight: .heavy))
+                .tracking(-0.025 * size * s)
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
+                .fixedSize(horizontal: false, vertical: true)
+            if let artist = song.artist {
+                Text(artist)
+                    .font(.system(size: 36 * s, weight: .medium))
+                    .foregroundStyle(palette.accent)
+                    .lineLimit(1)
+            }
+            let album = FoundPage.albumLine(for: song)
+            if !album.isEmpty {
+                Text(album)
+                    .font(.system(size: 20 * s))
+                    .foregroundStyle(PageColors.muted)
+                    .lineLimit(1)
+            }
+            SongProgress(song: song, palette: palette, caption: false)
+                .frame(width: 480 * s)
+                .padding(.top, 22 * s)
+            BeatLine(palette: palette)
+                .padding(.top, 6 * s)
+        }
+    }
+
+    #if !APP_STORE
+    /// With the lyrics on, they stay: the song in short above them.
+    private var lyricsSide: some View {
+        VStack(alignment: .leading, spacing: 14 * s) {
+            Text(song.title)
+                .font(.system(size: 44 * s, weight: .heavy))
+                .tracking(-1 * s)
+                .lineLimit(1)
+            if let artist = song.artist {
+                Text(artist)
+                    .font(.system(size: 22 * s, weight: .medium))
+                    .foregroundStyle(palette.accent)
+                    .lineLimit(1)
+            }
+            LyricsPanel(song: song, state: lyrics.state(for: song), palette: palette)
+                .frame(height: 330 * s)
+        }
+    }
+    #endif
+}
+
+/// The time, large and quiet, for the ambient page.
+private struct AmbientClock: View {
+    @Environment(\.pageScale) private var s
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            VStack(alignment: .trailing, spacing: 2 * s) {
+                Text(context.date, format: .dateTime.hour().minute())
+                    .font(.system(size: 40 * s, weight: .light).monospacedDigit())
+                Text(context.date, format: .dateTime.weekday(.wide).month(.wide).day())
+                    .font(.system(size: 14 * s, weight: .medium))
+                    .foregroundStyle(PageColors.muted)
+            }
+        }
+    }
+}
+
+/// The tempo and the four beats, on one line.
+private struct BeatLine: View {
+    let palette: PagePalette
+    @Environment(\.pageScale) private var s
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
+            let live = SongPageLive.shared
+            HStack(spacing: 14 * s) {
+                HStack(spacing: 8 * s) {
+                    ForEach(0..<4, id: \.self) { i in
+                        let lit = live.tempoSure && live.beat % 4 == i
+                        let flash = lit ? CGFloat(exp(-live.phase * 4)) : 0
+                        Circle()
+                            .fill(palette.accent)
+                            .frame(width: 10 * s, height: 10 * s)
+                            .opacity(lit ? 0.75 + 0.25 * flash : 0.2)
+                            .scaleEffect(1 + 0.4 * flash)
+                    }
+                }
+                if live.tempoSure {
+                    Text("\(Int(live.bpm.rounded())) BPM")
+                        .font(.system(size: 15 * s, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(PageColors.muted)
                 }
             }
         }

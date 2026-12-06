@@ -49,7 +49,7 @@
       <a class="button primary" href="https://github.com/IchiroA/Barbeat/releases/latest">Download for Mac</a>
       <a class="button" href="https://github.com/IchiroA/Barbeat">View on GitHub</a>
     </div>
-    <p class="fine"><strong>New in 2.3:</strong> <a href="#song">Identify Song</a> names what's playing on a full-screen page with the cover and the details<span class="not-appstore">, and the lyrics in time with the music</span>; <strong>Now Playing</strong> keeps that page up like a visualizer. The <a href="#kaleidoscope">kaleidoscope</a> becomes a 3D tube you turn by dragging, and zooms out into a giant canvas on wide screens. The <a href="#settings">edge glow</a> gets a Neon frame and Comets. <strong>New in 2.2:</strong> Screen colors and the kaleidoscope can <a href="#screen-colors">watch a camera or capture device</a> instead of the screen: a console or Apple TV on an HDMI capture device, a webcam, or your iPhone.</p>
+    <p class="fine"><strong>New in 2.4:</strong> The <a href="#song">song page</a> runs Barbeat itself along the bottom, in the cover's colors, with the cover drifting behind, and turns into a screen saver when you leave it alone. <strong>New in 2.3:</strong> <a href="#song">Identify Song</a> names what's playing on a full-screen page with the cover and the details<span class="not-appstore">, and the lyrics in time with the music</span>; <strong>Now Playing</strong> keeps that page up like a visualizer. The <a href="#kaleidoscope">kaleidoscope</a> becomes a 3D tube you turn by dragging, and zooms out into a giant canvas on wide screens. The <a href="#settings">edge glow</a> gets a Neon frame and Comets.</p>
     <p class="fine">Free and open source · Apple Silicon (M1 or newer) · macOS 14.2 or later · Signed and notarized by Apple</p>
     <figure>
       <div class="shot glow"><img src="images/hero.jpg" alt="A concert stage lit magenta on the left, violet and blue in the middle and cyan on the right. Barbeat's bars in the menu bar take the same colors as the lights below them." width="2000" height="1292"></div>
@@ -212,26 +212,32 @@
   <section id="song">
     <div class="wrap">
       <div class="feature-head">
-        <span class="eyebrow gradient-text">New in 2.3 · Identify Song</span>
+        <span class="eyebrow gradient-text">Identify Song · screen saver new in 2.4</span>
         <h2>What's this song? Ask the menu bar.</h2>
         <p class="lead">Click <strong>Identify</strong> in the panel and Barbeat listens to what your Mac is playing, asks Shazam, and covers the screen with a page about the song: the cover, title, artist and album, when it came out, how long it is and who wrote it, with buttons for Apple Music, the music video and Shazam. Studio recordings usually come back in about 3 seconds.</p>
       </div>
       <figure>
-        <div class="shot glow"><img src="images/song-page.jpg" alt="The song page: a large cover on the left with a progress bar and the cover's colors below it; on the right the genres, the song title in large type, the artist and album, boxes for release date, length, songwriters and ISRC, buttons to open Apple Music, watch the video, see the lyrics, copy the link and open Shazam, live tiles for tempo, spectrum, voice and loudness, and earlier songs along the bottom" width="2000" height="1250" loading="lazy"></div>
-        <figcaption>The song page (this song is made up). Its colors come from the cover.</figcaption>
+        <div class="shot glow"><img src="images/song-page.jpg" alt="The song page: a large cover on the left with a progress bar and the cover's colors below it; on the right the genres, the song title in large type, the artist and album, boxes for release date, length, songwriters and ISRC, buttons to open Apple Music, watch the video, see the lyrics, copy the link and open Shazam, live tiles for tempo, spectrum, voice and loudness, earlier songs, and Barbeat's bars along the bottom in the cover's colors" width="2000" height="1250" loading="lazy"></div>
+        <figcaption>The song page (this song is made up). Its colors come from the cover, and Barbeat's own bars run along the bottom.</figcaption>
       </figure>
       <div class="prose" style="margin-top: 22px;">
         <dl>
           <dt>Live from Barbeat</dt>
-          <dd>The song's tempo from Barbeat's beat clock, its spectrum, whether someone's singing (with Voice on) and how loud each side is, all moving with the music, plus bars across the bottom. The progress bar follows the song from where Shazam matched it.</dd>
+          <dd>The song's tempo from Barbeat's beat clock, its spectrum, whether someone's singing (with Voice on) and how loud each side is, all moving with the music. Along the bottom runs Barbeat itself, the same bars as in your menu bar, in your style but in the cover's colors, and behind it all the cover drifts slowly, blurred, brightening on the beat. The progress bar follows the song from where Shazam matched it.</dd>
           <dt>Colors from the cover</dt>
           <dd>The page takes its colors from the album cover. <strong>Use in Barbeat</strong> makes them your Custom colors (and turns Screen colors off, so they show).</dd>
           <dt class="not-appstore">Lyrics</dt>
           <dd class="not-appstore"><strong>Lyrics</strong> swaps the details for the song's lyrics. When they're time-stamped they follow the music: the line being sung lights up as the rest glide by. They come from LRCLIB, a free community lyrics library, and only when you press the button. The Mac App Store version doesn't have lyrics.</dd>
+          <dt>Screen saver</dt>
+          <dd>Leave the page alone for 30 seconds and it goes quiet: the buttons and readings fade away, the cover and title grow, a clock appears and Barbeat's bars get taller. Synced lyrics stay if they're on. Everything drifts a little over the minutes, so nothing sits in one place on your screen. Move the mouse or press a key and the page comes back; a click only wakes it.</dd>
           <dt>Now Playing</dt>
-          <dd>Click the pin next to Identify, or <strong>Stay up</strong> on the page, and the page stays up like a visualizer. When a song ends, every 45 seconds, and when the music comes back after a pause, Barbeat checks what's playing and moves on to the next song by itself. Esc or a click closes it.</dd>
+          <dd>Click the pin next to Identify, or <strong>Stay up</strong> on the page, and the page stays up like a visualizer. When a song ends, every 45 seconds, and when the music comes back after a pause, Barbeat checks what's playing and moves on to the next song by itself. Esc or a click closes it. Together with the screen saver, it's a visualizer you can leave on for a party.</dd>
         </dl>
       </div>
+      <figure style="margin-top: 28px;">
+        <div class="shot glow"><img src="images/song-ambient.jpg" alt="The song page as a screen saver: a large cover on the left, the song title, artist and album large on the right with a progress bar and the tempo, a clock in the top corner, and tall bars in the cover's violet and cyan across the bottom" width="2000" height="1250" loading="lazy"></div>
+        <figcaption><strong>Screen saver</strong> (new in 2.4): left alone, the page drops its buttons and lets the music take over.</figcaption>
+      </figure>
       <div class="facts">
         <div class="fact"><strong>A fingerprint, not a recording</strong><span>Shazam's toolkit turns the sound into a fingerprint on your Mac. Only that goes to Apple, never the sound.</span></div>
         <div class="fact"><strong>Found earlier</strong><span>The songs found since Barbeat started line the bottom of the page. They're never saved.</span></div>
@@ -518,6 +524,10 @@
       <details>
         <summary>The song page won't go away</summary>
         <div><p>That's <strong>Now Playing</strong>: it stays up and follows each new song. Press Esc or click anywhere but a button to close it, or click <strong>Staying up</strong> on the page so it fades out when the song ends.</p></div>
+      </details>
+      <details>
+        <summary>The song page lost its buttons</summary>
+        <div><p>It went into screen saver mode after 30 seconds without the mouse or keyboard. Move the mouse or press a key and everything comes back. A click wakes it without closing it; click again or press Esc to close.</p></div>
       </details>
       <details>
         <summary>The menu bar is hard to read</summary>

@@ -24,6 +24,11 @@ Install
 If macOS won't open the app
 Open System Settings > Privacy & Security, scroll down, and click "Open Anyway" next to Barbeat.
 
+New in 2.4
+The song page runs Barbeat's own bars along the bottom, in your style and the cover's colors, with the cover
+drifting behind it. Leave the page alone for 30 seconds and it turns into a screen saver: the buttons fade, the
+cover and title grow, a clock appears and the bars get taller. Move the mouse or press a key to bring it back.
+
 New in 2.3
 Identify Song (bottom of the menu bar panel): Barbeat asks Shazam what's playing and covers the screen with a page
 about the song: its cover, details, links, colors from the cover, the live tempo and spectrum, and the lyrics in

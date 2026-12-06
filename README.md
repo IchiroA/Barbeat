@@ -18,7 +18,8 @@ driven by whatever your Mac is playing.
   into a 3D tube you can spin, zoom out into a giant canvas on ultrawide screens, and twist it into a spiral.
 - **Identify Song** (new in 2.3): asks Shazam what's playing and shows a full-screen page about the song: cover,
   details, links, colors from the cover, live tempo and spectrum, and synced lyrics (GitHub version). **Now Playing**
-  keeps the page up like a visualizer and follows each new song.
+  keeps the page up like a visualizer and follows each new song. New in 2.4: Barbeat's own bars run along the
+  bottom in the cover's colors, the cover drifts behind, and the page turns into a screen saver when left alone.
 - **Any picture** (new in 2.2): Screen colors and the kaleidoscope can watch a camera or capture device instead of
   the screen: an HDMI capture device with a game console, Apple TV or Blu-ray player on it, a webcam, a virtual
   camera, or your iPhone.
@@ -207,7 +208,12 @@ Identify Song, Lights setup, `barbeat://` links, help and the [privacy policy](h
   artist, album and year, release date, length, composer and ISRC from MusicKit, Apple Music / video / Shazam
   links, **Use in Barbeat** (the cover's colors as the Custom palette), live tiles (beat clock tempo, spectrum,
   voice, loudness, filled by the render loop through `SongPageLive`) and the songs found this session (in memory
-  only). Esc or a click outside the buttons closes it; it fades out when the song ends. **Now Playing** (the pin,
+  only). Along the bottom runs an `EQView` like the menu bar's (v2.4, `SongPageStrip`, drawn by the render loop):
+  the user's style, layout and bands in the cover's colors. Behind everything the cover, shrunk to 128 px and
+  blurred, drifts and brightens on the beat. **Screen saver** (v2.4): after 30 s with no mouse or keyboard
+  (`CGEventSource` idle time), the page swaps to a larger cover and title with a clock and a taller strip, drifting
+  a few points over the minutes; mouse and key monitors wake it, and a click while it's quiet only wakes it.
+  Esc or a click outside the buttons closes it; it fades out when the song ends. **Now Playing** (the pin,
   or Stay up on the page) keeps it up and checks again when the song ends, every 45 s, 20 s after a miss and when
   sound returns after 3 s of quiet, showing the last song meanwhile. **Lyrics** (`Lyrics.swift`, GitHub build
   only): LRCLIB's `/api/get`, then `/api/search` preferring synced lyrics of the song's length, only when Lyrics is
@@ -341,8 +347,8 @@ The icon is drawn by `scripts/make-icon.swift` (`swift scripts/make-icon.swift` 
 | `--snapshot-delay N` | With `--settings-snapshot` or `--song-snapshot`: waits N seconds instead of 2.5 or 3 (say, for the beat clock to lock on in demo mode) |
 | `--identify [N]` | Asks Shazam what's playing N seconds after launch (3 by default) and prints what came back; `--identify-catalog file.shazamcatalog` matches against a local catalog instead |
 | `--demo-file song.mp3 [start]` | With `--demo`, plays a minute of that file (from `start` seconds, looping) into Barbeat instead of the made-up music, without listening to the Mac |
-| `--song-snapshot out.png [found\|listening\|notfound\|failed\|waiting]` | Draws the song page offscreen (1440×900, or `--song-size WxH`) with a made-up song (`--song-art picture` for its cover), then quits; with `--identify` it draws what the real lookup found; `--song-lyrics` opens it on the lyrics, `--song-stay-up` as Now Playing |
-| `--song-page` | With `--identify`, opens the song page the way the panel's Identify button does (`--song-stay-up` for Now Playing; `--song-recheck N` checks every N seconds instead of 45) |
+| `--song-snapshot out.png [found\|listening\|notfound\|failed\|waiting]` | Draws the song page offscreen (1440×900, or `--song-size WxH`) with a made-up song (`--song-art picture` for its cover), then quits; with `--identify` it draws what the real lookup found; `--song-lyrics` opens it on the lyrics, `--song-stay-up` as Now Playing, `--song-ambient` as the screen saver |
+| `--song-page` | With `--identify`, opens the song page the way the panel's Identify button does (`--song-stay-up` for Now Playing; `--song-recheck N` checks every N seconds instead of 45; `--song-ambient-after N` goes quiet after N idle seconds instead of 30) |
 | `--update-test` | Checks for an update now, downloads and verifies it, prints what happened and quits (never installs or shows a dialog) |
 | `--update-feed URL` | Reads that JSON instead of GitHub's latest release (to test the updater) |
 | `--settings-snapshot out.png [page]` | Renders the Settings window offscreen at that page (screen, scenes, look, sound, glow, lights, voice, general), then quits; `--scenes-expand` opens the first scene's details |

@@ -588,6 +588,7 @@ final class OverlayController: NSObject {
             TempoMonitor.shared.update(beatClock, now: lastStep)
         }
         if songPage {
+            SongPageStrip.feed(analyzer: analyzer, sparks: sparks)
             let voiceOn = voiceSettings.enabled || voice.demo
             SongPageLive.shared.update(levels: analyzer.mid.levels, meterLeft: analyzer.meterLeft,
                                        meterRight: analyzer.meterRight, tempo: beatClock,
@@ -642,6 +643,7 @@ final class OverlayController: NSObject {
         for window in windows + edgeWindows {
             window.eqView.render()
         }
+        SongPageStrip.view?.render()
     }
 
     private func updateStatus(dt: Double, fresh: Bool) {
