@@ -136,10 +136,12 @@ final class EQView: NSView {
     /// Edge glow: the area the glow frames (its screen, up to the bottom of the menu bar), in this window's points.
     /// The neon frame and the comets run around it, each window drawing its own part.
     var edgeFrame: CGRect = .zero
+    /// The song page's strip: Barbeat's visuals in the cover's colors. Nil for the overlays, which use Barbeat's own.
+    var pageColors: ResolvedGradient?
     private let settings: Settings
     /// This window's next drawable, got ahead of time off the main thread.
     private lazy var drawables: DrawableSource = {
-        let source = DrawableSource(name: "window \(edge)")
+        let source = DrawableSource(name: pageColors != nil ? "song page strip" : "window \(edge)")
         source.onReady = { [weak self] in self?.render() }
         return source
     }()
@@ -161,6 +163,9 @@ final class EQView: NSView {
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override var isOpaque: Bool { false }
+
+    /// The song page's strip lets clicks through to the page (a click on the page closes it).
+    override func hitTest(_ point: NSPoint) -> NSView? { pageColors != nil ? nil : super.hitTest(point) }
 
     override func makeBackingLayer() -> CALayer {
         let layer = CAMetalLayer()
@@ -285,7 +290,8 @@ final class EQView: NSView {
         guard let analyzer, bounds.width > 0, bounds.height > 0 else { return false }
         let style = settings.style
         let now = CACurrentMediaTime()
-        var colors = FrameColors.current(settings: settings, display: window?.screen?.displayID, time: now)
+        var colors = pageColors.map { FrameColors(gradient: $0, ambient: nil) }
+            ?? FrameColors.current(settings: settings, display: window?.screen?.displayID, time: now)
         if edge > 0 { colors = Self.edgeGlowColors(colors, settings: settings, time: now) }
         gradient = colors.gradient
         let ambientColors = colors.ambient
@@ -324,7 +330,7 @@ final class EQView: NSView {
         set(ShaderParam.edgeFrame + 2, frame.maxX)
         set(ShaderParam.edgeFrame + 3, frame.maxY)
         params[ShaderParam.cometProgress] = Float(EdgeGlowMotion.shared.progress)
-        set(ShaderParam.textGuard, edge == 0 && settings.readableMenuBar ? (MenuBarText.isLight ? 1 : 2) : 0)
+        set(ShaderParam.textGuard, edge == 0 && pageColors == nil && settings.readableMenuBar ? (MenuBarText.isLight ? 1 : 2) : 0)
         set(ShaderParam.edgeBands, CGFloat(min(analyzer.left.count, ShaderParam.maxBands)))
         set(ShaderParam.barColumns, barColumns)
         // Voice: the menu bar strip and the edge glow each follow their own "Show on" switch.
@@ -334,7 +340,8 @@ final class EQView: NSView {
         set(ShaderParam.voiceColor + 1, voice.color.g)
         set(ShaderParam.voiceColor + 2, voice.color.b)
         set(ShaderParam.voiceTint, voiceHere ? CGFloat(voice.tint) : 0)
-        set(ShaderParam.voiceGlow, edge == 0 && voiceSettings.onMenuBar ? CGFloat(voice.glow) : 0)
+        // (The glow sits around the notch, so the song page's strip has none.)
+        set(ShaderParam.voiceGlow, edge == 0 && pageColors == nil && voiceSettings.onMenuBar ? CGFloat(voice.glow) : 0)
         // Where this window sits on its screen (the voice color spreads from the screen's middle; Ambient light too).
         if let window, let screen = window.screen?.frame, screen.width > 0, screen.height > 0 {
             let f = window.frame
