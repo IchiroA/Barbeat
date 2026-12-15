@@ -23,7 +23,9 @@
 
 <p align="center">
   <img src="docs/images/barbeat-desktop.jpg" alt="A plain dark desktop. Barbeat adds two things: bars in the menu bar, cyan in the middle and magenta at the ends, and a thin neon frame of light around the screen in the same colors.">
-  <br><sub>What Barbeat adds to your screen: bars in the menu bar and a glow around the edges, moving with the music. Drawn by Barbeat itself.</sub>
+  <img src="docs/images/barbeat-menubar.jpg" alt="Close-up of the menu bar from the same picture: cyan bars on both sides of the notch, growing toward it, with the neon line of the edge glow just below">
+  <br><sub>What Barbeat adds to your screen: bars in the menu bar and a glow around the edges, moving with the music.
+  Drawn by Barbeat itself; below, the menu bar up close.</sub>
 </p>
 
 <p align="center"><sub>Free and open source · Apple Silicon (M1 or newer) · macOS 14.2 or later · Signed and notarized by Apple</sub></p>
@@ -35,6 +37,7 @@ backlight. Stage beams and lasers spill right out of the picture.
 
 <img src="docs/images/hero.jpg" alt="A concert video playing full screen: a stage lit magenta on the left, violet and blue in the middle and cyan on the right. Barbeat's bars in the menu bar and its glow at the edges take the colors of the lights below them.">
 <sub>A concert video with Screen colors on. The stage and spotlights are the video; Barbeat's part is the bars along the top and the glow at the edges.</sub>
+
 
 When a laser or stage beam fires, its color floods the menu bar and the glow right next to it:
 
