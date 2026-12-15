@@ -22,8 +22,8 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/barbeat-desktop.jpg" alt="A plain dark desktop. Barbeat adds two things: bars in the menu bar, cyan in the middle and magenta at the ends, and a thin neon frame of light around the screen in the same colors.">
-  <img src="docs/images/barbeat-menubar.jpg" alt="Close-up of the menu bar from the same picture: cyan bars on both sides of the notch, growing toward it, with the neon line of the edge glow just below">
+  <img src="docs/images/barbeat-desktop.jpg" alt="A plain dark desktop. Barbeat adds two things: cyan bars in the menu bar on both sides of the notch, and comets of light racing along the screen edges, magenta up the sides and cyan along the bottom.">
+  <img src="docs/images/barbeat-menubar.jpg" alt="Close-up of the menu bar from the same picture: cyan bars on both sides of the notch, growing toward it">
   <br><sub>What Barbeat adds to your screen: bars in the menu bar and a glow around the edges, moving with the music.
   Drawn by Barbeat itself; below, the menu bar up close.</sub>
 </p>
