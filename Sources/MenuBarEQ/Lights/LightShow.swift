@@ -44,6 +44,60 @@ enum LightMode: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+/// Moments: a short light pattern that takes over the lights once in a while, then hands back to the music.
+enum LightMoment: String, CaseIterable, Identifiable, Codable {
+    case chase, bounce, ripple, alternate, wave, rainbow
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .chase: return "Chase"
+        case .bounce: return "Bounce"
+        case .ripple: return "Ripple"
+        case .alternate: return "Alternate"
+        case .wave: return "Wave"
+        case .rainbow: return "Rainbow"
+        }
+    }
+
+    var help: String {
+        switch self {
+        case .chase: return "A bright spot with a tail runs from left to right."
+        case .bounce: return "A bright spot sweeps back and forth."
+        case .ripple: return "Rings of light spread out from the middle."
+        case .alternate: return "Every other light swaps on and off."
+        case .wave: return "A soft wave of brightness rolls across."
+        case .rainbow: return "A rainbow slides across the lights."
+        }
+    }
+
+    /// The fewest lights it looks right on.
+    var minimumLights: Int {
+        switch self {
+        case .chase, .bounce, .ripple, .wave: return 3
+        case .alternate: return 2
+        case .rainbow: return 1
+        }
+    }
+}
+
+/// The color of Moments and of the Quiet glow.
+enum LightAccentColor: String, CaseIterable, Identifiable, Codable {
+    case palette, white, warm
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .palette: return "Palette"
+        case .white: return "White"
+        case .warm: return "Warm white"
+        }
+    }
+
+    static let whiteRGB = SIMD3<Float>(1, 1, 1)
+    static let warmRGB = SIMD3<Float>(1, 0.66, 0.36)
+}
+
 /// One light's output: a full-strength sRGB color plus how bright to show it (0...1, perceptual).
 struct LightColor: Equatable {
     var r: Float, g: Float, b: Float
@@ -147,6 +201,8 @@ struct LightSignals {
     var word: Float = 0
     /// Seconds since anything was heard.
     var silence: Double = .infinity
+    /// How loud the music is right now (RMS of the samples, 0...1).
+    var level: Float = 0
     /// The menu bar splits left/right around the notch (Stereo layout), so Mirror does too.
     var stereoLayout = false
 }
@@ -181,6 +237,41 @@ final class LightShow {
         var wordSparkles = false
         /// Screen colors' light beams flash the lights next to them, in the beam's color (0 = off, 1 = full).
         var beamFlash: Float = 0
+
+        /// Moments: a pattern takes over the lights about every `momentEvery` seconds (give or take 40%).
+        var moments = false
+        var momentKinds: Set<LightMoment> = Set(LightMoment.allCases)
+        var momentEvery: Float = 45
+        /// Seconds one lasts.
+        var momentLength: Float = 4
+        /// 1 = normal; 2 = twice as fast.
+        var momentSpeed: Float = 1
+        /// How much it covers the music (1 = all).
+        var momentStrength: Float = 0.85
+        var momentColor = LightAccentColor.palette
+        /// Waits for the next beat to start.
+        var momentOnBeat = true
+        /// Start this one now (from `MomentScheduler`, Try in the Lights window, or the Light Pad).
+        var forceMoment: LightMoment?
+        /// Light Pad: this Moment's pad is held down, so it keeps going until it's let go.
+        var heldMoment: LightMoment?
+        /// Light Pad: end the running Moment now (Stop, or a held pad let go).
+        var endMoment = false
+        /// Light Pad: one white hit on every light.
+        var padFlash = false
+        /// Light Pad: lights dark while held.
+        var blackout = false
+        /// Light Pad: the Quiet glow while held, whatever the music does.
+        var glowNow = false
+
+        /// Quiet glow: when the music stays below `quietThresholdDB` for `quietHold` seconds, the lights settle to a
+        /// steady `quietBrightness`, gliding there over `quietFade` seconds. Music above the line brings them back at once.
+        var quiet = false
+        var quietThresholdDB: Float = -40
+        var quietHold: Float = 2
+        var quietBrightness: Float = 0.05
+        var quietFade: Float = 1.5
+        var quietColor = LightAccentColor.palette
     }
 
     /// The mode in use (what Auto picked).
@@ -204,6 +295,19 @@ final class LightShow {
     private var sparkleCooldown: Float = 0
     private var clock: Double = 0
     private var rest: Float = 1           // 0 = music playing, 1 = resting glow
+    // Quiet glow
+    private var levelPower: Float = 0     // smoothed loudness (mean square)
+    private var belowFor: Double = 0      // seconds the music has been under the Quiet line
+    private var quiet: Float = 0          // 0 = following the music, 1 = steady dim glow
+    private var slowColor: [SIMD3<Float>] = []
+    // Moments
+    private var moment: LightMoment?
+    private var momentAsked: LightMoment?  // what was asked for (a small device may play something else)
+    private var momentTime: Float = 0
+    // Light Pad
+    private var padFlash: Float = 0
+    private var blackout: Float = 0
+    private var momentLength: Float = 4
 
     /// Never more than this many large flashes a second (the photosensitive-seizure guideline).
     static let maxFlashesPerSecond = 3
@@ -223,6 +327,12 @@ final class LightShow {
         // Music stops: glide to a dim resting glow. It comes back the moment sound does.
         let restTarget: Float = s.silence > 1.2 ? 1 : 0
         rest += (restTarget - rest) * Float(1 - exp(-dt / (restTarget > rest ? 0.8 : 0.15)))
+
+        updateQuiet(signals: s, options: o, dt: dt)
+        padFlash = o.padFlash ? 1 : padFlash * exp(-dtf / 0.16)
+        if padFlash < 0.01 { padFlash = 0 }
+        blackout += ((o.blackout ? 1 : 0) - blackout) * (1 - exp(-dtf / (o.blackout ? 0.05 : 0.15)))
+        let momentMix = updateMoment(signals: s, options: o, lightCount: n, dt: dtf)
 
         let flashGain = o.beatFlash * (o.reduceFlashing ? 0.5 : 1)
         let maxFall = Self.maxFall * (o.reduceFlashing ? 0.6 : 1)
@@ -329,6 +439,8 @@ final class LightShow {
             }
             if color.count != n { color = Array(repeating: target, count: n) }
             color[i] += (target - color[i]) * (1 - pow(0.75, dtf * 60))
+            if slowColor.count != n { slowColor = color }
+            slowColor[i] += (color[i] - slowColor[i]) * Float(1 - exp(-dt / 3))
         }
 
         updateSparkles(signals: s, options: o, dt: dtf)
@@ -337,8 +449,16 @@ final class LightShow {
         for i in 0..<n {
             var b = floor + (1 - floor) * min(1, envelope[i] * 0.8 + flash[i] * 0.7)
             if b < brightness[i] { b = max(b, brightness[i] - maxFall * dtf) }
+            // A Moment: its pattern covers the music by `momentMix`, and the sparkles step aside.
+            var momentColor: SIMD3<Float>?
+            if momentMix > 0.001, let moment {
+                let look = momentLook(moment, light: i, lightCount: n, options: o)
+                b += (look.brightness - b) * momentMix
+                sparkle[i] *= 1 - momentMix
+                momentColor = look.color
+            }
             // A sparkle lights the light up in white and fades at its own pace, on top of the music.
-            var shown = max(b, sparkle[i] * sparklePeak)
+            var shown = max(b, sparkle[i] * sparklePeak, padFlash * sparklePeak)
             // A light beam on screen next to this light lights it up too, even in a quiet moment.
             let beam = o.beamFlash > 0 ? palette.beam(at: spot[i]) : nil
             if let beam { shown = max(shown, min(1, beam.w * 1.2) * o.beamFlash * (o.reduceFlashing ? 0.6 : 1)) }
@@ -371,10 +491,162 @@ final class LightShow {
                 let beamColor = SIMD3(beam.x, beam.y, beam.z)
                 c = Self.blendKeepingSaturation(c, beamColor, min(1, beam.w * 1.25 * o.beamFlash))
             }
-            if sparkle[i] > 0 { c += (SIMD3(repeating: 1) - c) * min(1, sparkle[i] * sparklePeak) }
-            out[i] = LightColor(r: c.x, g: c.y, b: c.z, brightness: min(1, shown) * o.maxBrightness)
+            if let momentColor { c += (momentColor - c) * momentMix }
+            let white = max(sparkle[i], padFlash)
+            if white > 0 { c += (SIMD3(repeating: 1) - c) * min(1, white * sparklePeak) }
+            var level = min(1, shown)
+            if quiet > 0.001 {
+                // Quiet glow: a steady dim light, in a slowly changing palette color or a fixed white.
+                let calm: SIMD3<Float>
+                switch o.quietColor {
+                case .palette: calm = Self.saturatedFull(slowColor.count == n ? slowColor[i] : c)
+                case .white: calm = LightAccentColor.whiteRGB
+                case .warm: calm = LightAccentColor.warmRGB
+                }
+                level += (o.quietBrightness - level) * quiet
+                c += (calm - c) * quiet
+            }
+            level *= 1 - blackout
+            out[i] = LightColor(r: c.x, g: c.y, b: c.z, brightness: level * o.maxBrightness)
         }
         return out
+    }
+
+    /// Quiet glow: follows how loud the music is and glides between the show and the steady dim glow.
+    private func updateQuiet(signals s: LightSignals, options o: Options, dt: Double) {
+        let power = s.silence > 0.05 ? 0 : s.level * s.level
+        levelPower += (power - levelPower) * Float(1 - exp(-dt / 0.35))
+        if o.glowNow {
+            quiet += (1 - quiet) * Float(1 - exp(-dt / 0.15))
+            return
+        }
+        guard o.quiet else {
+            belowFor = 0
+            quiet += (0 - quiet) * Float(1 - exp(-dt / 0.15))
+            return
+        }
+        let db = 10 * log10(max(levelPower, 1e-12))
+        belowFor = db < o.quietThresholdDB ? belowFor + dt : 0
+        let target: Float = belowFor >= Double(o.quietHold) ? 1 : 0
+        // In: over the Fade time. Out: right away, so the first beat back isn't swallowed.
+        let tau = target > quiet ? Double(max(0.1, o.quietFade)) / 3 : 0.12
+        quiet += (target - quiet) * Float(1 - exp(-dt / tau))
+    }
+
+    /// The loudness Quiet glow compares with its line, in dB (for the meter in the Lights window).
+    var levelDB: Float { 10 * log10(max(levelPower, 1e-12)) }
+    var isQuiet: Bool { quiet > 0.5 }
+
+    /// Moments: starts the one the scheduler (or Try) asks for and runs it. Returns how much it covers the music now (0...1).
+    private func updateMoment(signals s: LightSignals, options o: Options, lightCount n: Int, dt: Float) -> Float {
+        if let asked = o.forceMoment {
+            // Too few lights for it here: the closest thing that works on this device.
+            start(n >= asked.minimumLights ? asked : (n >= 2 ? .alternate : .rainbow), options: o)
+            momentAsked = asked
+        }
+        guard moment != nil else { return 0 }
+        momentTime += dt
+        if o.endMoment {
+            momentLength = min(momentLength, momentTime + 0.3)
+        } else if let held = o.heldMoment, held == momentAsked {
+            // Held: never reaches its end while the pad is down.
+            momentLength = max(momentLength, momentTime + 0.5)
+        }
+        if momentTime >= momentLength {
+            moment = nil
+            momentAsked = nil
+            return 0
+        }
+        // Fades in over a quarter second and out over the last 0.4 s.
+        let fadeIn = min(1, momentTime / 0.25)
+        let fadeOut = min(1, (momentLength - momentTime) / 0.4)
+        let shape = min(fadeIn, fadeOut)
+        return o.momentStrength * shape * shape * (3 - 2 * shape)
+    }
+
+    /// The Moment running now, as it was asked for (for the Light Pad).
+    var runningMoment: LightMoment? { momentAsked }
+
+    /// The music is playing and loud enough for a Moment (not resting, not in the Quiet glow).
+    var isPlaying: Bool { rest < 0.5 && quiet < 0.5 }
+
+    private func start(_ kind: LightMoment, options o: Options) {
+        moment = kind
+        momentTime = 0
+        momentLength = max(0.8, o.momentLength)
+    }
+
+    /// One light's brightness and color in a Moment.
+    private func momentLook(_ kind: LightMoment, light i: Int, lightCount n: Int, options o: Options)
+        -> (brightness: Float, color: SIMD3<Float>) {
+        let u = spot[i]
+        // Slower with Reduce motion.
+        let speed = o.momentSpeed * (o.reduceFlashing ? 0.6 : 1)
+        let p = momentTime * speed
+        let low: Float = 0.04
+        if kind == .rainbow {
+            return (max(brightness[i], 0.75), Self.hue(Self.rainbowHue(at: u, time: p)))
+        }
+        let v = Self.momentValue(kind, at: u, rank: rank[i], lightCount: n, time: p)
+        let tint: SIMD3<Float>
+        switch o.momentColor {
+        case .palette: tint = Self.saturatedFull(color.count == n ? color[i] : SIMD3(1, 1, 1))
+        case .white: tint = LightAccentColor.whiteRGB
+        case .warm: tint = LightAccentColor.warmRGB
+        }
+        return (low + (1 - low) * v, tint)
+    }
+
+    /// How bright a Moment's pattern is (0...1) at `u` (0 = left, 1 = right) for the light at place `rank`,
+    /// `time` seconds in at normal speed. Shared by the lights and the Light Pad's animated buttons.
+    static func momentValue(_ kind: LightMoment, at u: Float, rank: Int, lightCount n: Int, time p: Float) -> Float {
+        // A spot about one light wide, never thinner than a tenth of the row.
+        let width = max(0.1, 0.9 / Float(max(1, n - 1)))
+        func spotLight(_ center: Float) -> Float {
+            let d = (u - center) / width
+            return exp(-d * d)
+        }
+        switch kind {
+        case .chase:
+            // Enters on the left, leaves on the right, a pass every 1.25 s, with a short tail behind it.
+            let travel = 1 + 2 * width
+            let head = (p * 0.8).truncatingRemainder(dividingBy: 1) * travel - width
+            let behind = head - u
+            return max(spotLight(head), behind > 0 ? exp(-behind / 0.22) * 0.7 : 0)
+        case .bounce:
+            return spotLight(0.5 - 0.5 * cos(Float.pi * p * 0.8))
+        case .ripple:
+            let d = abs(u - 0.5) * 2
+            let wave = 0.5 + 0.5 * cos(2 * Float.pi * (d * 0.9 - p * 0.9))
+            return wave * wave * wave
+        case .alternate:
+            // Swaps twice a second at normal speed.
+            return (rank + Int(p * 2)) % 2 == 0 ? 1 : 0
+        case .wave:
+            return 0.5 + 0.5 * sin(2 * Float.pi * (u - p * 0.5))
+        case .rainbow:
+            return 1
+        }
+    }
+
+    /// Rainbow's hue (0...1) at `u`, `time` seconds in at normal speed.
+    static func rainbowHue(at u: Float, time p: Float) -> Float {
+        (u * 0.8 + p * 0.3).truncatingRemainder(dividingBy: 1)
+    }
+
+    /// A fully saturated rainbow color for `h` (0...1).
+    static func hue(_ h: Float) -> SIMD3<Float> {
+        let x = h * 6
+        let r = min(1, max(0, abs(x - 3) - 1))
+        let g = min(1, max(0, 2 - abs(x - 2)))
+        let b = min(1, max(0, 2 - abs(x - 4)))
+        return SIMD3(r, g, b)
+    }
+
+    /// The same color at full strength (its brightest channel at 1), so a dim color isn't shown dimmer twice.
+    static func saturatedFull(_ c: SIMD3<Float>) -> SIMD3<Float> {
+        let top = c.max()
+        return top > 0.001 ? c / top : SIMD3(1, 1, 1)
     }
 
     /// White sparkles: on each beat a few random lights flash white, then fade out over `sparkleFade` seconds.
@@ -454,6 +726,7 @@ final class LightShow {
         flash = Array(repeating: 0, count: n)
         brightness = Array(repeating: 0, count: n)
         color = []
+        slowColor = []
     }
 
     /// Splits the bars into `count` frequency slices (bass first). Each slice keeps its own range (its recent
@@ -505,6 +778,45 @@ final class LightShow {
     }
 }
 
+/// Decides when the next Moment comes and which one, once for all devices so they run it together.
+final class MomentScheduler {
+    private var countdown: Float = 20
+    private var waiting: Float = 0
+    private var armed = true
+    private var last: LightMoment?
+
+    /// Call once a frame. Returns a Moment to start now, if it's time. `lightCount`: the most lights on any device.
+    func tick(signals s: LightSignals, options o: Options, lightCount: Int, playing: Bool, dt: Float) -> LightMoment? {
+        let kick = s.mid.kick
+        if kick < 0.04 { armed = true }
+        let beat = armed && kick > 0.05
+        if beat { armed = false }
+        guard o.moments, playing, lightCount > 0 else {
+            waiting = 0
+            return nil
+        }
+        countdown -= dt
+        guard countdown <= 0 else { return nil }
+        // On a beat if asked (giving up after 4 s of waiting), so it lands with the music.
+        waiting += dt
+        guard !o.momentOnBeat || beat || waiting > 4 else { return nil }
+        waiting = 0
+        countdown = max(o.momentLength + 2, o.momentEvery * Float.random(in: 0.6...1.4))
+        let fits = o.momentKinds.filter { lightCount >= $0.minimumLights }
+        var choices = fits.filter { $0 != last }
+        if choices.isEmpty { choices = fits }
+        last = choices.randomElement()
+        return last
+    }
+
+    /// Try: pushes the next automatic one back, so they don't come right after each other.
+    func tried(_ o: Options) {
+        countdown = max(countdown, o.momentLength + o.momentEvery * 0.6)
+    }
+
+    typealias Options = LightShow.Options
+}
+
 extension LightSignals {
     /// Copies what the lights need from the analyzer (call on the render loop's thread).
     init(analyzer: SpectrumAnalyzer, silence: Double, stereoLayout: Bool) {
@@ -512,6 +824,6 @@ extension LightSignals {
             Channel(pulse: set.pulse, tone: set.tone, kick: set.kick, levels: set.levels)
         }
         self.init(mid: channel(analyzer.mid), left: channel(analyzer.left), right: channel(analyzer.right),
-                  silence: silence, stereoLayout: stereoLayout)
+                  silence: silence, level: analyzer.rms, stereoLayout: stereoLayout)
     }
 }

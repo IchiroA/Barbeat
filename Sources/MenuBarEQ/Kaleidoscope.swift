@@ -6,6 +6,7 @@ import Metal
 import MetalKit
 import CoreVideo
 import ScreenCaptureKit
+import UniformTypeIdentifiers
 import os
 
 // Barbeat · Ichiro Ashihara (@IchiroA) · MIT License
@@ -103,25 +104,72 @@ final class KaleidoscopeSettings: ObservableObject {
     @Published var zoom: Double { didSet { defaults.set(zoom, forKey: Key.zoom) } }
     /// Spirals the wedges: -1...1, 0 straight.
     @Published var twist: Double { didSet { defaults.set(twist, forKey: Key.twist) } }
+    /// How much the twist moves with the music, 0...1: each beat throws the spiral one way, then the other, and it
+    /// sways with how loud it is.
+    @Published var twistBeat: Double { didSet { defaults.set(twistBeat, forKey: Key.twistBeat) } }
+    /// How strong the glow and the music flower are when on (0...2, 1 as before), how fast it wanders (0...3) and
+    /// how vivid Vivid and Barbeat's colors are (0...2).
+    @Published var glowLevel: Double { didSet { defaults.set(glowLevel, forKey: Key.glowLevel) } }
+    @Published var flowerLevel: Double { didSet { defaults.set(flowerLevel, forKey: Key.flowerLevel) } }
+    @Published var wanderSpeed: Double { didSet { defaults.set(wanderSpeed, forKey: Key.wanderSpeed) } }
+    @Published var vividLevel: Double { didSet { defaults.set(vividLevel, forKey: Key.vividLevel) } }
+
+    // The stamp: your own picture (a PNG with see-through parts), repeated by the mirrors.
+    /// Whether it shows (when there is a picture).
+    @Published var stamp: Bool { didSet { defaults.set(stamp, forKey: Key.stamp) } }
+    /// The picture's file name as you chose it, for the Settings page (nil: none chosen yet).
+    @Published var stampName: String? { didSet { defaults.set(stampName, forKey: Key.stampName) } }
+    /// Half its longer side, in screen heights.
+    @Published var stampSize: Double { didSet { defaults.set(stampSize, forKey: Key.stampSize) } }
+    /// How far from the middle each copy sits, in screen heights.
+    @Published var stampDistance: Double { didSet { defaults.set(stampDistance, forKey: Key.stampDistance) } }
+    /// Each copy turns in place: -1...1 (0 still).
+    @Published var stampSpin: Double { didSet { defaults.set(stampSpin, forKey: Key.stampSpin) } }
+    /// How much it grows on the beat, 0...1.
+    @Published var stampPulse: Double { didSet { defaults.set(stampPulse, forKey: Key.stampPulse) } }
+    @Published var stampOpacity: Double { didSet { defaults.set(stampOpacity, forKey: Key.stampOpacity) } }
+    /// 0 its own colors ... 1 Barbeat's colors.
+    @Published var stampTint: Double { didSet { defaults.set(stampTint, forKey: Key.stampTint) } }
+    /// Goes up each time a new picture is chosen, so the show loads it.
+    @Published private(set) var stampVersion = 0
 
     static let segmentChoices = [4, 6, 8, 10, 12, 16]
     static let zoomRange = 0.5...4.0
+    static let stampSizeRange = 0.03...0.5
+    static let stampDistanceRange = 0.0...0.7
 
-    var summary: String { "\(pattern.title)\(shape == .tube ? " tube" : "") · \(segments) mirrors" }
+    var summary: String {
+        "\(pattern.title)\(shape == .tube ? " tube" : "") · \(segments) mirrors\(stamp && stampName != nil ? " · image" : "")"
+    }
 
     private enum Key {
         static let segments = "kaleidoscope.segments", spin = "kaleidoscope.spin", beatZoom = "kaleidoscope.beatZoom"
         static let wander = "kaleidoscope.wander", pattern = "kaleidoscope.pattern", colors = "kaleidoscope.colors"
         static let flower = "kaleidoscope.flower", glow = "kaleidoscope.glow"
         static let shape = "kaleidoscope.shape", zoom = "kaleidoscope.zoom", twist = "kaleidoscope.twist"
+        static let glowLevel = "kaleidoscope.glowLevel", flowerLevel = "kaleidoscope.flowerLevel"
+        static let wanderSpeed = "kaleidoscope.wanderSpeed", vividLevel = "kaleidoscope.vividLevel"
+        static let stamp = "kaleidoscope.stamp", stampName = "kaleidoscope.stampName", stampSize = "kaleidoscope.stampSize"
+        static let stampDistance = "kaleidoscope.stampDistance", stampSpin = "kaleidoscope.stampSpin"
+        static let stampPulse = "kaleidoscope.stampPulse", stampOpacity = "kaleidoscope.stampOpacity"
+        static let stampTint = "kaleidoscope.stampTint", twistBeat = "kaleidoscope.twistBeat"
     }
 
+    /// The defaults of everything the sliders change (Reset puts these back).
+    private static let sliderDefaults: [String: Double] = [
+        Key.spin: 0.5, Key.beatZoom: 0.5, Key.zoom: 1.0, Key.twist: 0.0, Key.glowLevel: 1.0, Key.flowerLevel: 1.0,
+        Key.wanderSpeed: 1.0, Key.vividLevel: 1.0, Key.stampSize: 0.12, Key.stampDistance: 0.3, Key.stampSpin: 0.0,
+        Key.stampPulse: 0.5, Key.stampOpacity: 1.0, Key.stampTint: 0.0, Key.twistBeat: 0.0,
+    ]
+
     private init() {
-        defaults.register(defaults: [
-            Key.segments: 8, Key.spin: 0.5, Key.beatZoom: 0.5, Key.wander: true, Key.pattern: KaleidoscopePattern.crystal.rawValue,
+        var registered: [String: Any] = [
+            Key.segments: 8, Key.wander: true, Key.pattern: KaleidoscopePattern.crystal.rawValue,
             Key.colors: KaleidoscopeColors.vivid.rawValue, Key.flower: true, Key.glow: true,
-            Key.shape: KaleidoscopeShape.flat.rawValue, Key.zoom: 1.0, Key.twist: 0.0,
-        ])
+            Key.shape: KaleidoscopeShape.flat.rawValue, Key.stamp: true,
+        ]
+        for (key, value) in Self.sliderDefaults { registered[key] = value }
+        defaults.register(defaults: registered)
         let saved = defaults.integer(forKey: Key.segments)
         segments = Self.segmentChoices.contains(saved) ? saved : 8
         spin = min(1, max(0, defaults.double(forKey: Key.spin)))
@@ -134,6 +182,61 @@ final class KaleidoscopeSettings: ObservableObject {
         shape = KaleidoscopeShape(rawValue: defaults.string(forKey: Key.shape) ?? "") ?? .flat
         zoom = min(Self.zoomRange.upperBound, max(Self.zoomRange.lowerBound, defaults.double(forKey: Key.zoom)))
         twist = min(1, max(-1, defaults.double(forKey: Key.twist)))
+        let store = UserDefaults.standard
+        func level(_ key: String, _ range: ClosedRange<Double>) -> Double {
+            min(range.upperBound, max(range.lowerBound, store.double(forKey: key)))
+        }
+        glowLevel = level(Key.glowLevel, 0...2)
+        flowerLevel = level(Key.flowerLevel, 0...2)
+        wanderSpeed = level(Key.wanderSpeed, 0...3)
+        vividLevel = level(Key.vividLevel, 0...2)
+        stamp = defaults.bool(forKey: Key.stamp)
+        stampSize = level(Key.stampSize, Self.stampSizeRange)
+        stampDistance = level(Key.stampDistance, Self.stampDistanceRange)
+        stampSpin = level(Key.stampSpin, -1...1)
+        stampPulse = level(Key.stampPulse, 0...1)
+        stampOpacity = level(Key.stampOpacity, 0...1)
+        stampTint = level(Key.stampTint, 0...1)
+        twistBeat = level(Key.twistBeat, 0...1)
+        // The name only counts while Barbeat's copy of the picture is there.
+        let name = defaults.string(forKey: Key.stampName)
+        stampName = name != nil && FileManager.default.fileExists(atPath: KaleidoscopeStamp.storedURL.path) ? name : nil
+    }
+
+    /// Puts every slider back to how it started (the pattern, shape, mirrors, colors and the picture stay).
+    func resetSliders() {
+        spin = Self.sliderDefaults[Key.spin]!
+        beatZoom = Self.sliderDefaults[Key.beatZoom]!
+        zoom = Self.sliderDefaults[Key.zoom]!
+        twist = Self.sliderDefaults[Key.twist]!
+        glowLevel = Self.sliderDefaults[Key.glowLevel]!
+        flowerLevel = Self.sliderDefaults[Key.flowerLevel]!
+        wanderSpeed = Self.sliderDefaults[Key.wanderSpeed]!
+        vividLevel = Self.sliderDefaults[Key.vividLevel]!
+        stampSize = Self.sliderDefaults[Key.stampSize]!
+        stampDistance = Self.sliderDefaults[Key.stampDistance]!
+        stampSpin = Self.sliderDefaults[Key.stampSpin]!
+        stampPulse = Self.sliderDefaults[Key.stampPulse]!
+        stampOpacity = Self.sliderDefaults[Key.stampOpacity]!
+        stampTint = Self.sliderDefaults[Key.stampTint]!
+        twistBeat = Self.sliderDefaults[Key.twistBeat]!
+    }
+
+    /// Makes `url` the stamp: Barbeat keeps its own copy (so it still works if the file moves). Returns why not, if not.
+    @discardableResult
+    func useStamp(from url: URL) -> String? {
+        if let problem = KaleidoscopeStamp.store(from: url) { return problem }
+        stampName = url.lastPathComponent
+        stamp = true
+        stampVersion += 1
+        return nil
+    }
+
+    /// Forgets the picture (and deletes Barbeat's copy).
+    func removeStamp() {
+        try? FileManager.default.removeItem(at: KaleidoscopeStamp.storedURL)
+        stampName = nil
+        stampVersion += 1
     }
 }
 
@@ -149,6 +252,17 @@ final class KaleidoscopeRenderer {
     private var textureCache: CVMetalTextureCache?
     /// The newest screen frame, copied with smaller and smaller versions of itself (for the glow).
     private var picture: MTLTexture?
+    /// The stamp (your own picture), with smaller versions; a see-through pixel when there is none.
+    private var stamp: MTLTexture?
+    private lazy var noStamp: MTLTexture? = {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false)
+        descriptor.usage = [.shaderRead]
+        let texture = device.makeTexture(descriptor: descriptor)
+        var clear: UInt32 = 0
+        texture?.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &clear, bytesPerRow: 4)
+        return texture
+    }()
+    private let stampLock = NSLock()
 
     static let bandCount = 32
 
@@ -176,6 +290,15 @@ final class KaleidoscopeRenderer {
         var distance: Float = 16     // the tube: how far the viewer is from its middle
         var yaw: Float = 0           // the tube: how it's turned (radians), around the vertical
         var pitch: Float = 0         // and around the horizontal
+        // The stamp (your own picture, once per wedge): how much shows (0 none), half its longer side and how far
+        // out it sits (screen heights), how far each copy has turned in place, how much of Barbeat's colors, and the
+        // picture's width / height.
+        var stampOpacity: Float = 0
+        var stampSize: Float = 0.12
+        var stampDistance: Float = 0.3
+        var stampTurn: Float = 0
+        var stampTint: Float = 0
+        var stampAspect: Float = 1
         var padding: Float = 0
     }
 
@@ -194,7 +317,9 @@ final class KaleidoscopeRenderer {
     struct KParams {
         float aspect; float segments; float rotation; float zoom; float2 center; float sourceAspect; float fade;
         float pattern; float time; float beat; float vivid; float tint; float flower; float glow; float travel;
-        float fold; float shape; float scale; float twist; float distance; float yaw; float pitch; float padding;
+        float fold; float shape; float scale; float twist; float distance; float yaw; float pitch;
+        float stampOpacity; float stampSize; float stampDistance; float stampTurn; float stampTint; float stampAspect;
+        float padding;
     };
 
     vertex KOut kaleido_vertex(uint vid [[vertex_id]]) {
@@ -266,16 +391,62 @@ final class KaleidoscopeRenderer {
         return c;
     }
 
+    // The stamp over color `c`: your picture once in every wedge, every other copy flipped like the mirrors, its top
+    // pointing away from the middle. `angle` is around the middle (already turned), `r` the distance from it.
+    // In the tunnel the copies come in rings that flow toward you with it, growing as they come.
+    static float3 stampOver(float3 c, texture2d<float> stamp, constant KParams &p, constant float4 *palette,
+                            float angle, float r) {
+        if (p.stampOpacity <= 0.0) return c;
+        constexpr sampler ss(address::clamp_to_zero, filter::linear, mip_filter::linear);
+        float wedge = 2.0 * M_PI_F / p.segments;
+        bool tunnel = p.pattern > 1.5;
+        // Half its width and height (the longer side is stampSize), in the tunnel in its own units.
+        float h = tunnel ? min(p.stampSize * 1.8, 0.6) : p.stampSize;
+        float2 extent = p.stampAspect >= 1.0 ? float2(h, h / p.stampAspect) : float2(h * p.stampAspect, h);
+        float reach = length(extent);
+        // The tunnel: along its depth (the log of the distance), copies every `spacing`, flowing outward.
+        float along = 0.0;
+        const float spacing = 1.3;
+        if (tunnel) {
+            along = log(max(r, 1e-4)) / p.zoom - p.travel / 1.1 - log(max(p.stampDistance, 0.02));
+            along -= spacing * floor(along / spacing + 0.5);
+        }
+        float4 sum = float4(0);
+        int count = int(p.segments + 0.5);
+        for (int k = 0; k < count; k++) {
+            float phi = angle - (float(k) + 0.5) * wedge;
+            phi -= 2.0 * M_PI_F * floor(phi / (2.0 * M_PI_F) + 0.5);
+            if (k & 1) phi = -phi;
+            float2 at = tunnel ? float2(along, phi) : float2(r * cos(phi) - p.stampDistance, r * sin(phi));
+            if (length(at) > reach) continue;
+            at = rotate(at, p.stampTurn);
+            // Up is away from the middle, across is to the right.
+            float2 uv = float2(0.5 + 0.5 * at.y / extent.x, 0.5 - 0.5 * at.x / extent.y);
+            if (any(uv < 0.0) || any(uv > 1.0)) continue;
+            float4 s = stamp.sample(ss, uv);   // premultiplied
+            if (p.stampTint > 0.0) {
+                float l = dot(s.rgb, float3(0.2126, 0.7152, 0.0722));
+                float3 tinted = paletteAt(palette, (float(k) + 0.5) / float(count)) * (0.55 * s.a + 0.8 * l);
+                s.rgb = mix(s.rgb, tinted, p.stampTint);
+            }
+            sum = s + sum * (1.0 - s.a);
+        }
+        // In the tunnel they fade in from the far end.
+        float a = p.stampOpacity * (tunnel ? smoothstep(0.015, 0.09, r) : 1.0);
+        return c * (1.0 - sum.a * a) + sum.rgb * a * (1.0 + 0.3 * p.beat);
+    }
+
     // Flat: the kaleidoscope across the screen.
-    static float3 flatAt(float2 uv, texture2d<float> picture, sampler s, constant KParams &p, constant float4 *palette,
-                         constant float *bands) {
+    static float3 flatAt(float2 uv, texture2d<float> picture, texture2d<float> stamp, sampler s, constant KParams &p,
+                         constant float4 *palette, constant float *bands) {
         // Around the middle of the screen, in screen heights (times the Zoom setting).
         float2 q = uv - 0.5;
         q.x *= p.aspect;
         float r = length(q) * p.scale;
         float wedge = 2.0 * M_PI_F / p.segments;
         // Twist turns each ring a little more than the one inside it, into a spiral.
-        float2 f = foldWedge(atan2(q.y, q.x) + p.rotation + p.twist * 0.9 * log(max(r, 0.01)), wedge);
+        float turned = atan2(q.y, q.x) + p.rotation + p.twist * 0.9 * log(max(r, 0.01));
+        float2 f = foldWedge(turned, wedge);
         float across = f.y;
         float light;
         float3 c = pictureAt(picture, s, p, palette, patternAt(p, f.x, r, across), r, across, light);
@@ -291,6 +462,8 @@ final class KaleidoscopeRenderer {
             float fill = (d < 0 ? 0.18 : 0.0) * level * smoothstep(0.0, 0.08, r);
             c += paletteAt(palette, across) * (rim + fill) * p.flower;
         }
+        // The stamp sits where it is on the screen (Zoom out doesn't shrink it).
+        c = stampOver(c, stamp, p, palette, turned, length(q));
         // A soft vignette keeps the eye in the middle.
         float2 corner = uv - 0.5;
         c *= 1.0 - 0.45 * smoothstep(0.35, 0.75, length(corner));
@@ -308,7 +481,8 @@ final class KaleidoscopeRenderer {
     // 3D tube: an open tube floating in the dark, its walls (inside and out) made of the kaleidoscope rolled up:
     // around it is the angle, along it the distance from the middle. Looking straight in, it's the tunnel.
     // Alpha is 1 where the tube is, 0 around it.
-    static float4 tubeAt(float2 uv, texture2d<float> picture, sampler s, constant KParams &p, constant float4 *palette) {
+    static float4 tubeAt(float2 uv, texture2d<float> picture, texture2d<float> stamp, sampler s, constant KParams &p,
+                         constant float4 *palette) {
         float2 q = uv - 0.5;
         q.x *= p.aspect;
         const float radius = 1.0, halfLength = 3.5;
@@ -337,12 +511,16 @@ final class KaleidoscopeRenderer {
         float3 normal = float3(hit.xy / radius, 0) * (inside ? -1.0 : 1.0);
 
         float wedge = 2.0 * M_PI_F / p.segments;
-        float2 f = foldWedge(atan2(hit.y, hit.x) + p.rotation + p.twist * 0.35 * hit.z, wedge);
+        float turned = atan2(hit.y, hit.x) + p.rotation + p.twist * 0.35 * hit.z;
+        float2 f = foldWedge(turned, wedge);
         float across = f.y;
         // The near end is the pattern's rim, the far end close to its middle, evenly in between.
-        float r = mix(0.05, 0.62, (hit.z + halfLength) / (2.0 * halfLength)) * p.scale;
+        float along = mix(0.05, 0.62, (hit.z + halfLength) / (2.0 * halfLength));
+        float r = along * p.scale;
         float light;
         float3 c = pictureAt(picture, s, p, palette, patternAt(p, f.x, r, across), r, across, light);
+        // The stamp, printed on the walls.
+        c = stampOver(c, stamp, p, palette, turned, along);
         // Lit from the viewer, darker inside, fading with distance; the open ends and the outline glow.
         float facing = max(dot(normal, -ray), 0.0);
         c *= (0.42 + 0.68 * pow(facing, 0.6)) * (inside ? 0.8 : 1.0) * exp(-0.02 * t);
@@ -353,13 +531,14 @@ final class KaleidoscopeRenderer {
     }
 
     fragment float4 kaleido_fragment(KOut in [[stage_in]], texture2d<float> picture [[texture(0)]],
+                                     texture2d<float> stamp [[texture(1)]],
                                      constant KParams &p [[buffer(0)]], constant float4 *palette [[buffer(1)]],
                                      constant float *bands [[buffer(2)]]) {
         constexpr sampler s(address::mirrored_repeat, filter::linear, mip_filter::linear);
         // Flat, the tube, or both blended while it changes (the tube's surroundings are dark).
         float3 c = float3(0);
-        if (p.shape < 0.999) c = flatAt(in.uv, picture, s, p, palette, bands);
-        if (p.shape > 0.001) c = mix(c, tubeAt(in.uv, picture, s, p, palette).rgb, p.shape);
+        if (p.shape < 0.999) c = flatAt(in.uv, picture, stamp, s, p, palette, bands);
+        if (p.shape > 0.001) c = mix(c, tubeAt(in.uv, picture, stamp, s, p, palette).rgb, p.shape);
         // Premultiplied: fading in and out shows the screen underneath.
         return float4(saturate(c) * p.fade, p.fade);
     }
@@ -418,6 +597,18 @@ final class KaleidoscopeRenderer {
         return (3.75 + 5.75 * x * x * (3 - 2 * x)) * nearness
     }
 
+    /// Makes `image` the stamp (nil: none). Safe from any thread.
+    func setStamp(_ image: CGImage?) {
+        let texture = image.flatMap { KaleidoscopeStamp.texture(of: $0, device: device, queue: queue) }
+        stampLock.lock(); stamp = texture; stampLock.unlock()
+    }
+
+    /// The stamp's width / height, or nil without one.
+    var stampAspect: Float? {
+        stampLock.lock(); defer { stampLock.unlock() }
+        return stamp.map { Float($0.width) / Float(max(1, $0.height)) }
+    }
+
     var hasPicture: Bool { picture != nil }
     /// Drops the last show's picture, so a new show doesn't start with it.
     func forget() { picture = nil }
@@ -445,6 +636,9 @@ final class KaleidoscopeRenderer {
         var bands = extras.bands
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentTexture(picture, index: 0)
+        stampLock.lock(); let stamp = self.stamp; stampLock.unlock()
+        encoder.setFragmentTexture(stamp ?? noStamp, index: 1)
+        if stamp == nil { params.stampOpacity = 0 }
         encoder.setFragmentBytes(&params, length: MemoryLayout<Params>.stride, index: 0)
         encoder.setFragmentBytes(&palette, length: MemoryLayout<SIMD4<Float>>.stride * 4, index: 1)
         encoder.setFragmentBytes(&bands, length: MemoryLayout<Float>.stride * Self.bandCount, index: 2)
@@ -495,6 +689,21 @@ final class KaleidoscopeRenderer {
         params.distance = tubeDistance(yaw: params.yaw, pitch: params.pitch, nearness: number("--k-near") ?? 1)
         params.scale = number("--k-zoom") ?? 1
         params.twist = number("--k-twist") ?? 0
+        // `--k-stamp picture.png` adds the stamp, with `--k-stamp-size S --k-stamp-distance D --k-stamp-turn A
+        // --k-stamp-tint T` (defaults as in Settings).
+        if let i = args.firstIndex(of: "--k-stamp"), i + 1 < args.count {
+            guard let image = KaleidoscopeStamp.image(at: URL(fileURLWithPath: args[i + 1])) else {
+                print("kaleidoscope snapshot: couldn't read the stamp \(args[i + 1])")
+                return
+            }
+            renderer.setStamp(image)
+            params.stampOpacity = 1
+            params.stampAspect = renderer.stampAspect ?? 1
+            params.stampSize = number("--k-stamp-size") ?? 0.12
+            params.stampDistance = number("--k-stamp-distance") ?? 0.3
+            params.stampTurn = number("--k-stamp-turn") ?? 0
+            params.stampTint = number("--k-stamp-tint") ?? 0
+        }
         var extras = Extras()
         let neon: [SIMD4<Float>] = [SIMD4(0, 0.9, 1, 1), SIMD4(0.3, 0.6, 1, 1), SIMD4(0.55, 0.35, 1, 1), SIMD4(1, 0.2, 0.75, 1)]
         extras.palette = neon
@@ -520,9 +729,30 @@ private final class KaleidoscopeView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
+        // Drop a picture on the show to make it the stamp.
+        registerForDraggedTypes([.fileURL])
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    private func droppedPicture(_ info: NSDraggingInfo) -> URL? {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true,
+                                                              .urlReadingContentsConformToTypes: [UTType.image.identifier]]
+        return (info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL])?.first
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        droppedPicture(sender) == nil ? [] : .copy
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let url = droppedPicture(sender) else { return false }
+        if let problem = KaleidoscopeSettings.shared.useStamp(from: url) {
+            kaleidoscopeLog.notice("dropped picture not used: \(problem, privacy: .public)")
+            return false
+        }
+        return true
+    }
 
     override func makeBackingLayer() -> CALayer {
         let layer = CAMetalLayer()
@@ -635,7 +865,8 @@ private final class KaleidoscopeWindow: NSPanel {
         if dragging {
             controller?.dragEnded(stillFor: event.timestamp - lastTime)
         } else if pressedAt != nil, CACurrentMediaTime() - opened > 0.6 {
-            onStop?()
+            // With the "?" panel open a click only closes it.
+            if controller?.controlsShowing == true { controller?.closeControls() } else { onStop?() }
         }
     }
 
@@ -652,18 +883,16 @@ private final class KaleidoscopeWindow: NSPanel {
     }
 
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 {   // Esc
-            onStop?()
+        guard let controller else {
+            if event.keyCode == 53 { onStop?() } else { super.keyDown(with: event) }
             return
         }
-        switch event.charactersIgnoringModifiers?.lowercased() {
-        case "r": controller?.straighten()
-        case "f": controller?.toggleShape()
-        default: super.keyDown(with: event)
-        }
+        if !controller.handleKey(event, in: self) { super.keyDown(with: event) }
     }
 
-    override func cancelOperation(_ sender: Any?) { onStop?() }
+    override func cancelOperation(_ sender: Any?) {
+        if controller?.controlsShowing == true { controller?.closeControls() } else { onStop?() }
+    }
 }
 
 /// Receives the screen's frames on its own queue and keeps the newest.
@@ -868,8 +1097,21 @@ final class KaleidoscopeController: ObservableObject {
     private var pitch: Float = 0
     private var yawSpeed: Float = 0
     private var pitchSpeed: Float = 0
-    private var nearness: Float = 1
+    /// How near the tube is (scroll, pinch or the Distance slider): below 1 closer, above farther.
+    @Published var nearness: Float = 1
+    static let nearnessRange: ClosedRange<Float> = 0.45...2.6
     private var shapeMix: Float = 0
+    /// The wander's own clock (Wander speed sets how fast it runs), and how far each stamp has turned.
+    private var wanderClock: Double = 0
+    private var stampTurn: Float = 0
+    /// The twist as it moves with the music: now, which way the last beat threw it, and the beats counted.
+    private var twistNow: Float = 0
+    private var twistSide: Float = 1
+    private var twistBeats = 0
+    /// The stamp picture loaded for the show (its settings version), so a new one is loaded once.
+    private var loadedStamp: Int?
+    /// The "?" panel with the sliders, while it's open.
+    private var controls: KaleidoscopeControlsPanel?
     private var dragging = false
     /// R was pressed: turning back to face down the tube.
     private var straightening = false
@@ -956,6 +1198,10 @@ final class KaleidoscopeController: ObservableObject {
         stopping = false
         onItsDesktop = true
         cameraWarned = false
+        wanderClock = 0
+        stampTurn = 0
+        twistNow = Float(settings.twist)
+        loadStampIfNeeded()
         NSApp.activate(ignoringOtherApps: true)
         openWindow(on: screen)
         startCapture()
@@ -1129,12 +1375,32 @@ final class KaleidoscopeController: ObservableObject {
         params.pattern = Float(KaleidoscopePattern.allCases.firstIndex(of: settings.pattern) ?? 1)
         params.time = t
         params.beat = value
-        params.vivid = settings.colors == .natural ? 0 : 1
+        params.vivid = settings.colors == .natural ? 0 : Float(settings.vividLevel)
         params.tint = settings.colors == .barbeat ? 1 : 0
-        params.flower = settings.flower ? 1 : 0
-        params.glow = settings.glow ? 1 : 0
+        params.flower = settings.flower ? Float(settings.flowerLevel) : 0
+        params.glow = settings.glow ? Float(settings.glowLevel) : 0
+        // The stamp: grows on the beat, each copy turning in place.
+        loadStampIfNeeded()
+        let stampAspect = KaleidoscopeRenderer.shared?.stampAspect
+        params.stampOpacity = settings.stamp && stampAspect != nil ? Float(settings.stampOpacity) : 0
+        params.stampAspect = stampAspect ?? 1
+        params.stampSize = Float(settings.stampSize) * (1 + (reduceMotion ? 0 : 0.45 * Float(settings.stampPulse) * value))
+        params.stampDistance = Float(settings.stampDistance)
+        stampTurn = (stampTurn + dtf * Float(settings.stampSpin) * 2.2 * (reduceMotion ? 0.3 : 1))
+            .truncatingRemainder(dividingBy: 2 * .pi)
+        params.stampTurn = stampTurn
+        params.stampTint = Float(settings.stampTint)
         params.scale = Float(settings.zoom)
-        params.twist = Float(settings.twist)
+        // Twist with the music: each beat throws the spiral the other way, and it sways with the loudness.
+        if beat.beats != twistBeats {
+            twistBeats = beat.beats
+            twistSide = -twistSide
+        }
+        let react = Float(settings.twistBeat) * (reduceMotion ? 0.3 : 1)
+        let twistGoal = Float(settings.twist)
+            + react * (0.9 * value * twistSide + 0.35 * loud * sin(t * 0.6))
+        twistNow += (twistGoal - twistNow) * min(1, dtf * 10)
+        params.twist = twistNow
         // 3D: eases toward the chosen shape; a tube let go keeps turning, slowing to a gentle drift.
         shapeMix += ((settings.shape == .tube ? 1 : 0) - shapeMix) * min(1, dtf * 4)
         if straightening {
@@ -1159,8 +1425,10 @@ final class KaleidoscopeController: ObservableObject {
         params.yaw = yaw
         params.pitch = pitch
         params.distance = KaleidoscopeRenderer.tubeDistance(yaw: yaw, pitch: pitch, nearness: nearness)
+        wanderClock += dt * settings.wanderSpeed
         if settings.wander {
-            params.center = SIMD2(0.5 + 0.22 * sin(t * 0.071) * cos(t * 0.023), 0.5 + 0.18 * sin(t * 0.053 + 1.3))
+            let w = Float(wanderClock)
+            params.center = SIMD2(0.5 + 0.22 * sin(w * 0.071) * cos(w * 0.023), 0.5 + 0.18 * sin(w * 0.053 + 1.3))
         } else {
             params.center += (SIMD2(0.5, 0.5) - params.center) * min(1, dtf * 2)
         }
@@ -1237,7 +1505,7 @@ final class KaleidoscopeController: ObservableObject {
     func zoom(by factor: Double) {
         guard factor.isFinite, factor > 0 else { return }
         if settings.shape == .tube {
-            nearness = min(2.6, max(0.45, nearness / Float(factor)))
+            nearness = min(Self.nearnessRange.upperBound, max(Self.nearnessRange.lowerBound, nearness / Float(factor)))
         } else {
             let range = KaleidoscopeSettings.zoomRange
             settings.zoom = min(range.upperBound, max(range.lowerBound, settings.zoom / factor))
@@ -1261,8 +1529,64 @@ final class KaleidoscopeController: ObservableObject {
         }
     }
 
+    /// Loads the stamp picture when it changed (or for the first show).
+    private func loadStampIfNeeded() {
+        guard loadedStamp != settings.stampVersion, let renderer = KaleidoscopeRenderer.shared else { return }
+        loadedStamp = settings.stampVersion
+        renderer.setStamp(settings.stampName == nil ? nil : KaleidoscopeStamp.image(at: KaleidoscopeStamp.storedURL))
+    }
+
+    // MARK: The "?" panel
+
+    var controlsShowing: Bool { controls?.isVisible == true }
+
+    /// ?: opens or closes the panel with the sliders, at the right of the show's screen.
+    func toggleControls() {
+        if controlsShowing {
+            closeControls()
+            return
+        }
+        guard let window, let screen = window.screen else { return }
+        let panel = controls ?? KaleidoscopeControlsPanel(settings: settings, controller: self)
+        panel.onKey = { [weak self, weak window] event in
+            guard let self else { return false }
+            return window.map { self.handleKey(event, in: $0) } ?? false
+        }
+        controls = panel
+        panel.place(on: screen)
+        panel.orderFrontRegardless()
+        kaleidoscopeLog.notice("controls opened at level \(panel.level.rawValue, privacy: .public) (show at \(window.level.rawValue, privacy: .public)), \(Int(panel.frame.width), privacy: .public)x\(Int(panel.frame.height), privacy: .public) pt, visible \(panel.isVisible, privacy: .public)")
+    }
+
+    func closeControls() {
+        controls?.orderOut(nil)
+        window?.makeKey()
+    }
+
+    /// Keys while the show (or its panel) is in front. Returns false for keys it doesn't use.
+    fileprivate func handleKey(_ event: NSEvent, in window: KaleidoscopeWindow) -> Bool {
+        if event.keyCode == 53 {   // Esc: closes the panel first, then the show
+            controlsShowing ? closeControls() : stop()
+            return true
+        }
+        // ? (or / without Shift) opens and closes the panel.
+        if let typed = event.characters, typed == "?" || typed == "/" {
+            kaleidoscopeLog.notice("? pressed")
+            toggleControls()
+            return true
+        }
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "r": straighten()
+        case "f": toggleShape()
+        default: return false
+        }
+        return true
+    }
+
     /// Takes everything down at once.
     private func finish() {
+        controls?.orderOut(nil)
+        controls = nil
         capture?.stop()
         capture = nil
         if camera != nil { CameraCapture.shared.use(.show, nil) }
@@ -1295,7 +1619,7 @@ struct KaleidoscopeRow: View {
                 .frame(width: 20)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Kaleidoscope").font(.callout)
-                Text(controller.running ? "Drag to turn it in 3D, scroll to zoom. Click or press Esc to stop."
+                Text(controller.running ? "Press ? for sliders. Drag to turn it in 3D, scroll to zoom. Click or Esc stops it."
                                         : "Show mode · \(settings.summary)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -1330,7 +1654,7 @@ struct KaleidoscopePage: View {
                     controller.running ? controller.stop() : controller.start()
                 }
                 .controlSize(.large)
-                Text("Drag to turn it in 3D, scroll or pinch to zoom. Click or press Esc to stop.")
+                Text("Press ? while it runs for sliders. Drag to turn it in 3D, scroll or pinch to zoom. Click or press Esc to stop.")
                     .font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 if controller.running { TempoBadge() }
@@ -1354,11 +1678,13 @@ struct KaleidoscopePage: View {
                 .labelsHidden()
                 .fixedSize()
             }
-            SettingsSection("Size and twist", caption: "Zoom out to see much more of the pattern, like a giant canvas (great on an ultrawide screen); scrolling or pinching while it runs does the same. Twist turns the wedges into a spiral.") {
+            SettingsSection("Size and twist", caption: "Zoom out to see much more of the pattern, like a giant canvas (great on an ultrawide screen); scrolling or pinching while it runs does the same. Twist turns the wedges into a spiral; Twist on beat makes it swing with the music.") {
                 SettingsSlider("Zoom out", value: $settings.zoom, in: KaleidoscopeSettings.zoomRange,
                                text: String(format: "%.1f×", settings.zoom))
                 SettingsSlider("Twist", value: $settings.twist, in: -1...1,
                                text: abs(settings.twist) < 0.03 ? "None" : "\(Int((settings.twist * 100).rounded()))%")
+                SettingsSlider("Twist on beat", value: $settings.twistBeat, in: 0...1, text: percentText(settings.twistBeat))
+                    .help("Each beat throws the spiral one way, then the other, and it sways with how loud the music is.")
             }
             SettingsSection("Colors") {
                 Picker("Colors", selection: $settings.colors) {
@@ -1367,10 +1693,20 @@ struct KaleidoscopePage: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
+                if settings.colors != .natural {
+                    SettingsSlider("Vivid", value: $settings.vividLevel, in: 0...2, text: percentText(settings.vividLevel, off: "Plain"))
+                }
                 Toggle("Music flower: the spectrum in Barbeat's colors, opening with the sound", isOn: $settings.flower)
                     .toggleStyle(.checkbox)
+                SettingsSlider("Flower strength", value: $settings.flowerLevel, in: 0...2, text: percentText(settings.flowerLevel))
+                    .disabled(!settings.flower)
                 Toggle("Glow that swells on the beat", isOn: $settings.glow)
                     .toggleStyle(.checkbox)
+                SettingsSlider("Glow strength", value: $settings.glowLevel, in: 0...2, text: percentText(settings.glowLevel))
+                    .disabled(!settings.glow)
+            }
+            SettingsSection("Your picture", caption: "Your own picture, once in every wedge: the mirrors repeat it around the middle, every other copy flipped. A PNG with see-through parts works best (a heart, a star, a logo); your screen shows through around it. It pulses on the beat, can spin, and in the tunnel flows toward you.") {
+                KaleidoscopeStampControls(settings: settings)
             }
             SettingsSection("Mirrors", caption: "How many mirrored wedges make the circle.") {
                 Picker("Mirrors", selection: $settings.segments) {
@@ -1387,6 +1723,11 @@ struct KaleidoscopePage: View {
                 Toggle("Wander slowly across the screen", isOn: $settings.wander)
                     .toggleStyle(.checkbox)
                     .help("The middle of the pattern drifts over your screen, so the picture keeps changing.")
+                SettingsSlider("Wander speed", value: $settings.wanderSpeed, in: 0...3,
+                               text: String(format: "%.1f×", settings.wanderSpeed))
+                    .disabled(!settings.wander)
+                Button("Reset Sliders") { settings.resetSliders() }
+                    .help("Puts every slider back to how it started. The pattern, shape, mirrors, colors and picture stay.")
             }
             Divider()
             VStack(alignment: .leading, spacing: 6) {
@@ -1394,7 +1735,7 @@ struct KaleidoscopePage: View {
                 note("It stays on the desktop you start it on. Other desktops look as usual, and the show picks up again when you come back.")
                 note("It mirrors the same picture as Screen colors: your screen, or the camera or capture device chosen under Screen colors › What it watches (an HDMI capture device makes a console or Apple TV the kaleidoscope).")
                 note("Watching the screen needs Screen Recording (the same permission as Screen colors); a camera needs camera access. Frames go straight to the graphics chip and are thrown away: nothing is recorded, saved or sent. Copy-protected video shows as black.")
-                note("While it runs: drag to turn it in 3D (a flat one becomes the tube), let go to set it spinning, scroll or pinch to zoom. R turns the tube back to face you; F switches between flat and the tube.")
+                note("While it runs: press ? for a panel of sliders that change it live (? or Esc closes it). Drag to turn it in 3D (a flat one becomes the tube), let go to set it spinning, scroll or pinch to zoom. R turns the tube back to face you; F switches between flat and the tube. Drop a picture on it to make it your picture.")
                 note("With Reduce motion on it turns slowly and doesn't zoom.")
             }
         }

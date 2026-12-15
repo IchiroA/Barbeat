@@ -33,6 +33,11 @@ struct LightsRow: View {
             if settings.hasDevices || hub.sleepUntil != nil {
                 SleepTimerControl(hub: hub, compact: true)
             }
+            if settings.enabled {
+                Button { LightPadWindow.show() } label: { Image(systemName: "square.grid.3x2.fill") }
+                    .controlSize(.small)
+                    .help("Light Pad: fire chases, ripples, flashes and more by hand (keys 1–9 and 0)")
+            }
             Button("Set Up…") { LightsWindow.show() }
                 .controlSize(.small)
             Toggle("Lights", isOn: Binding(get: { settings.enabled }, set: { on in
@@ -122,6 +127,10 @@ struct LightsView: View {
                 Divider()
                 showSection
                 Divider()
+                momentsSection
+                Divider()
+                quietSection
+                Divider()
                 devicesSection
                 addSection
                 Text("Barbeat talks to your lights only on your local network. When it lets go (music stops, Lights off, a device switched off, quit or sleep), Hue lights go back to how they were.")
@@ -193,6 +202,129 @@ struct LightsView: View {
             Button("Reset Light Show") { settings.resetShow() }
                 .controlSize(.small)
         }
+    }
+
+    // MARK: - Moments
+
+    private var momentsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                sectionTitle("Moments")
+                Spacer()
+                Toggle("Moments", isOn: $settings.moments)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .labelsHidden()
+            }
+            caption("Once in a while a pattern takes over the lights for a few seconds, then hands back to the music. All devices play it together.")
+            Button {
+                LightPadWindow.show()
+            } label: {
+                Label("Open Light Pad", systemImage: "square.grid.3x2.fill")
+            }
+            .controlSize(.small)
+            .help("A board of pads to fire Moments, Flash, Blackout and Glow by hand. Keys 1–9 and 0 while it's in front.")
+            if settings.moments {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), alignment: .leading)], alignment: .leading, spacing: 6) {
+                    ForEach(LightMoment.allCases) { kind in
+                        HStack(spacing: 4) {
+                            Toggle(kind.title, isOn: Binding(
+                                get: { settings.momentKinds.contains(kind) },
+                                set: { on in
+                                    if on { settings.momentKinds.insert(kind) } else { settings.momentKinds.remove(kind) }
+                                }))
+                            .toggleStyle(.checkbox)
+                            Button {
+                                hub.tryMoment = kind
+                            } label: {
+                                Image(systemName: "play.circle")
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Try \(kind.title) now on your lights")
+                        }
+                        .help(kind.help)
+                    }
+                }
+                if settings.momentKinds.isEmpty {
+                    problem("Pick at least one pattern.")
+                }
+                slider("Every", value: $settings.momentEvery, in: LightSettings.momentEveryRange, step: 5,
+                       text: duration(settings.momentEvery),
+                       help: "About how long between Moments. Each gap is a little different, so they don't feel mechanical.")
+                slider("Length", value: $settings.momentLength, in: LightSettings.momentLengthRange, step: 0.5,
+                       text: String(format: "%.1f s", settings.momentLength),
+                       help: "How long each Moment lasts.")
+                slider("Speed", value: $settings.momentSpeed, in: LightSettings.momentSpeedRange,
+                       text: String(format: "%.1f×", settings.momentSpeed),
+                       help: "How fast the patterns move. Never more than 3 big flashes a second on any light.")
+                slider("Strength", value: $settings.momentStrength, in: 0.2...1, text: percent(settings.momentStrength),
+                       help: "How much the pattern covers the music. Lower lets the beat show through.")
+                accentPicker("Color", selection: $settings.momentColor,
+                             help: "Palette: each light keeps Barbeat's color. Rainbow always uses its own colors.")
+                Toggle("Start on a beat", isOn: $settings.momentOnBeat)
+                    .help("Waits for the next beat (up to 4 seconds) so the Moment lands with the music.")
+                Button("Reset Moments") { settings.resetMoments() }
+                    .controlSize(.small)
+            }
+        }
+    }
+
+    // MARK: - Quiet glow
+
+    private var quietSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                sectionTitle("Quiet glow")
+                Spacer()
+                Toggle("Quiet glow", isOn: $settings.quiet)
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .labelsHidden()
+            }
+            caption("When the music gets quiet, the lights settle into a very dim, steady glow instead of flickering. They come back the moment it gets louder.")
+            if settings.quiet {
+                VStack(alignment: .leading, spacing: 4) {
+                    slider("Below", value: $settings.quietThresholdDB, in: LightSettings.quietThresholdRange, step: 1,
+                           text: "\(Int(settings.quietThresholdDB)) dB",
+                           help: "The loudness line. Music under it for the Hold time brings on the Quiet glow.")
+                    LevelMeter(level: hub.levelDB, line: settings.quietThresholdDB, range: LightSettings.quietThresholdRange,
+                               quiet: hub.quietNow)
+                        .padding(.leading, 118)
+                        .padding(.trailing, 64)
+                }
+                slider("Hold", value: $settings.quietHold, in: LightSettings.quietHoldRange, step: 0.5,
+                       text: String(format: "%.1f s", settings.quietHold),
+                       help: "How long it has to stay quiet first, so short breaks in a song don't dim the lights.")
+                slider("Glow", value: $settings.quietBrightness, in: LightSettings.quietBrightnessRange, step: 0.01,
+                       text: percent(settings.quietBrightness),
+                       help: "How bright the steady glow is.")
+                slider("Fade", value: $settings.quietFade, in: LightSettings.quietFadeRange, step: 0.1,
+                       text: String(format: "%.1f s", settings.quietFade),
+                       help: "How long the lights take to settle down into the glow.")
+                accentPicker("Color", selection: $settings.quietColor,
+                             help: "Palette: each light keeps a slowly changing Barbeat color.")
+                Button("Reset Quiet glow") { settings.resetQuiet() }
+                    .controlSize(.small)
+            }
+        }
+    }
+
+    private func accentPicker(_ title: String, selection: Binding<LightAccentColor>, help: String) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.callout)
+                .frame(width: 110, alignment: .leading)
+            Picker(title, selection: selection) {
+                ForEach(LightAccentColor.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+        }
+        .help(help)
+    }
+
+    private func duration(_ seconds: Double) -> String {
+        seconds < 60 ? "\(Int(seconds)) s" : String(format: "%d:%02d", Int(seconds) / 60, Int(seconds) % 60)
     }
 
     // MARK: - Devices
@@ -586,6 +718,32 @@ struct LightsView: View {
                 .frame(width: 56, alignment: .trailing)
         }
         .help(help)
+    }
+}
+
+/// Quiet glow's meter: how loud the music is, with the Below line on it.
+private struct LevelMeter: View {
+    var level: Double
+    var line: Double
+    var range: ClosedRange<Double>
+    var quiet: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let x = { (db: Double) -> CGFloat in
+                CGFloat((min(range.upperBound, max(range.lowerBound, db)) - range.lowerBound) / (range.upperBound - range.lowerBound)) * w
+            }
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.18))
+                Capsule().fill(quiet ? Color.secondary.opacity(0.5) : Color.accentColor)
+                    .frame(width: max(4, x(level)))
+                    .animation(.linear(duration: 0.08), value: level)
+                Rectangle().fill(Color.primary).frame(width: 2).offset(x: x(line) - 1)
+            }
+        }
+        .frame(height: 6)
+        .help(quiet ? "Quiet glow is on now." : "The music's loudness right now. The line is where Quiet glow starts.")
     }
 }
 
