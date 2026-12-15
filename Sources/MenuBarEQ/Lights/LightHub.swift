@@ -78,6 +78,20 @@ final class LightHub: ObservableObject {
     @Published private(set) var preview: [String: [LightColor]] = [:]
     /// What each device's show is doing (what Auto picked).
     @Published private(set) var modes: [String: LightMode] = [:]
+    /// How loud the music is, in dB, as Quiet glow measures it (for the meter in the Lights window, while it's open).
+    @Published private(set) var levelDB: Double = -100
+    /// Quiet glow is showing (for the Lights window).
+    @Published private(set) var quietNow = false
+    /// Lights window › Try: this Moment starts on every device next frame.
+    var tryMoment: LightMoment?
+    /// The Moment running now (automatic, tried or from the Light Pad), for lighting up its pad.
+    @Published private(set) var runningMoment: LightMoment?
+    /// Light Pad pads held down right now.
+    @Published private(set) var padsDown: Set<LightPad> = []
+    private var heldMoment: LightMoment?
+    private var heldSince: Double = 0
+    private var endMomentRequested = false
+    private var flashRequested = false
     /// Hue areas found on each bridge, for the area picker.
     @Published var hueAreas: [String: [HueArea]] = [:]
     /// The Lights window is open: keep the preview coming even while the lights are off.
@@ -104,6 +118,8 @@ final class LightHub: ObservableObject {
     var onActiveChange: (() -> Void)?
 
     private var shows: [String: LightShow] = [:]
+    private let moments = MomentScheduler()
+    private var loggedQuiet = false
     private var ring: [(time: Double, frames: [String: [LightColor]])] = []
     private var lastSend: [String: Double] = [:]
     private var lastSent: [String: [LightColor]] = [:]
@@ -210,6 +226,45 @@ final class LightHub: ObservableObject {
         }
     }
 
+    // MARK: - Light Pad
+
+    /// A Light Pad pad (or its number key) went down.
+    func padDown(_ pad: LightPad) {
+        guard !padsDown.contains(pad) else { return }
+        padsDown.insert(pad)
+        switch pad {
+        case .moment(let kind):
+            tryMoment = kind
+            heldMoment = kind
+            heldSince = CACurrentMediaTime()
+            note("pad: \(kind.title) down")
+        case .flash:
+            flashRequested = true
+            note("pad: Flash")
+        case .stop:
+            heldMoment = nil
+            endMomentRequested = true
+            note("pad: Stop")
+        case .blackout, .glow:
+            note("pad: \(pad.title) down")
+        }
+    }
+
+    /// …and came back up. A Moment pad let go: a quick tap plays its full Length, a held one ends now.
+    func padUp(_ pad: LightPad) {
+        guard padsDown.remove(pad) != nil else { return }
+        if case .moment(let kind) = pad, heldMoment == kind {
+            heldMoment = nil
+            if CACurrentMediaTime() - heldSince > 0.35 { endMomentRequested = true }
+        }
+        if pad != .flash, pad != .stop { note("pad: \(pad.title) up") }
+    }
+
+    /// Lets go of every pad (the Light Pad closed, or lost the keyboard).
+    func padsAllUp() {
+        for pad in padsDown { padUp(pad) }
+    }
+
     // MARK: - Every frame
 
     /// Called by the render loop every frame while Barbeat is listening.
@@ -217,7 +272,14 @@ final class LightHub: ObservableObject {
               voice: VoiceFrame, voiceOn: Bool) {
         let now = CACurrentMediaTime()
         silence = sound > 0.0005 ? 0 : silence + dt
-        guard isActive || previewWanted, !outputs.isEmpty else { return }
+        guard isActive || previewWanted, !outputs.isEmpty else {
+            // Nothing to play on: don't save pad taps for later.
+            tryMoment = nil
+            flashRequested = false
+            endMomentRequested = false
+            if runningMoment != nil { runningMoment = nil }
+            return
+        }
 
         var signals = LightSignals(analyzer: analyzer, silence: silence, stereoLayout: stereoLayout)
         signals.voice = voiceOn ? voice.level : 0
@@ -237,6 +299,25 @@ final class LightHub: ObservableObject {
             options.voiceColor = SIMD3(Float(voice.color.r), Float(voice.color.g), Float(voice.color.b))
         }
 
+        options.heldMoment = heldMoment
+        options.endMoment = endMomentRequested
+        options.padFlash = flashRequested
+        options.blackout = padsDown.contains(.blackout)
+        options.glowNow = padsDown.contains(.glow)
+        endMomentRequested = false
+        flashRequested = false
+        if let tried = tryMoment {
+            options.forceMoment = tried
+            moments.tried(options)
+            tryMoment = nil
+        } else {
+            let playing = outputs.contains { shows[$0.id]?.isPlaying ?? false }
+            let most = outputs.map(\.slots.count).max() ?? 0
+            options.forceMoment = moments.tick(signals: signals, options: options, lightCount: most, playing: playing,
+                                               dt: Float(dt))
+        }
+        if let started = options.forceMoment { note("moment: \(started.title)") }
+
         var frames: [String: [LightColor]] = [:]
         for output in outputs {
             let show = shows[output.id] ?? LightShow()
@@ -249,11 +330,21 @@ final class LightHub: ObservableObject {
             }
             frames[output.id] = frame
             if modes[output.id] != show.mode { modes[output.id] = show.mode }
+            if output.id == outputs.first?.id, show.runningMoment != runningMoment { runningMoment = show.runningMoment }
+            if output.id == outputs.first?.id, show.isQuiet != loggedQuiet {
+                loggedQuiet = show.isQuiet
+                note(String(format: "quiet glow %@ (level %.0f dB)", show.isQuiet ? "on" : "off", show.levelDB))
+            }
         }
 
         if previewWanted, now - lastPreview > 1.0 / 20 {
             lastPreview = now
             preview = frames
+            if let show = outputs.first.flatMap({ shows[$0.id] }) {
+                let db = Double(show.levelDB)
+                if abs(db - levelDB) > 0.5 { levelDB = db }
+                if show.isQuiet != quietNow { quietNow = show.isQuiet }
+            }
         }
 
         // Delay the lights to line up with speakers that play late.

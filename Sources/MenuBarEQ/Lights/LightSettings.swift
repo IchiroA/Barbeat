@@ -190,7 +190,33 @@ final class LightSettings: ObservableObject {
     /// at the defaults have no entry. Kept apart from the device lists, like `switchedOff`.
     @Published var effects: [String: LightEffects] { didSet { store(effects, Key.effects) } }
 
+    // Moments: a pattern (chase, ripple...) takes over the lights once in a while.
+    @Published var moments: Bool { didSet { defaults.set(moments, forKey: Key.moments) } }
+    @Published var momentKinds: Set<LightMoment> {
+        didSet { defaults.set(momentKinds.map(\.rawValue).sorted(), forKey: Key.momentKinds) }
+    }
+    /// About how many seconds between them (each gap is picked at random within 40% of this).
+    @Published var momentEvery: Double { didSet { defaults.set(momentEvery, forKey: Key.momentEvery) } }
+    @Published var momentLength: Double { didSet { defaults.set(momentLength, forKey: Key.momentLength) } }
+    @Published var momentSpeed: Double { didSet { defaults.set(momentSpeed, forKey: Key.momentSpeed) } }
+    @Published var momentStrength: Double { didSet { defaults.set(momentStrength, forKey: Key.momentStrength) } }
+    @Published var momentColor: LightAccentColor { didSet { defaults.set(momentColor.rawValue, forKey: Key.momentColor) } }
+    @Published var momentOnBeat: Bool { didSet { defaults.set(momentOnBeat, forKey: Key.momentOnBeat) } }
+
+    // Quiet glow: below a loudness, the lights settle to a steady dim glow.
+    @Published var quiet: Bool { didSet { defaults.set(quiet, forKey: Key.quiet) } }
+    @Published var quietThresholdDB: Double { didSet { defaults.set(quietThresholdDB, forKey: Key.quietThresholdDB) } }
+    @Published var quietHold: Double { didSet { defaults.set(quietHold, forKey: Key.quietHold) } }
+    @Published var quietBrightness: Double { didSet { defaults.set(quietBrightness, forKey: Key.quietBrightness) } }
+    @Published var quietFade: Double { didSet { defaults.set(quietFade, forKey: Key.quietFade) } }
+    @Published var quietColor: LightAccentColor { didSet { defaults.set(quietColor.rawValue, forKey: Key.quietColor) } }
+
     static let defaultBaseGlow = 0.16, defaultBeatFlash = 0.64, defaultMaxBrightness = 1.0
+    static let defaultMomentEvery = 45.0, defaultMomentLength = 4.0, defaultMomentSpeed = 1.0, defaultMomentStrength = 0.85
+    static let momentEveryRange = 10.0...300.0, momentLengthRange = 1.0...15.0, momentSpeedRange = 0.25...3.0
+    static let defaultQuietThresholdDB = -40.0, defaultQuietHold = 2.0, defaultQuietBrightness = 0.05, defaultQuietFade = 1.5
+    static let quietThresholdRange = -70.0...(-10.0), quietHoldRange = 0.0...10.0, quietBrightnessRange = 0.01...0.3
+    static let quietFadeRange = 0.2...6.0
 
     var hasDevices: Bool { !hueBridges.isEmpty || !artNetDevices.isEmpty }
 
@@ -216,9 +242,42 @@ final class LightSettings: ObservableObject {
         delayMs = 0
     }
 
+    func resetMoments() {
+        momentKinds = Set(LightMoment.allCases)
+        momentEvery = Self.defaultMomentEvery
+        momentLength = Self.defaultMomentLength
+        momentSpeed = Self.defaultMomentSpeed
+        momentStrength = Self.defaultMomentStrength
+        momentColor = .palette
+        momentOnBeat = true
+    }
+
+    func resetQuiet() {
+        quietThresholdDB = Self.defaultQuietThresholdDB
+        quietHold = Self.defaultQuietHold
+        quietBrightness = Self.defaultQuietBrightness
+        quietFade = Self.defaultQuietFade
+        quietColor = .palette
+    }
+
     var showOptions: LightShow.Options {
-        LightShow.Options(mode: mode, baseGlow: Float(baseGlow), beatFlash: Float(beatFlash),
-                          maxBrightness: Float(maxBrightness), reduceFlashing: false)
+        var o = LightShow.Options(mode: mode, baseGlow: Float(baseGlow), beatFlash: Float(beatFlash),
+                                  maxBrightness: Float(maxBrightness), reduceFlashing: false)
+        o.moments = moments
+        o.momentKinds = momentKinds
+        o.momentEvery = Float(momentEvery)
+        o.momentLength = Float(momentLength)
+        o.momentSpeed = Float(momentSpeed)
+        o.momentStrength = Float(momentStrength)
+        o.momentColor = momentColor
+        o.momentOnBeat = momentOnBeat
+        o.quiet = quiet
+        o.quietThresholdDB = Float(quietThresholdDB)
+        o.quietHold = Float(quietHold)
+        o.quietBrightness = Float(quietBrightness)
+        o.quietFade = Float(quietFade)
+        o.quietColor = quietColor
+        return o
     }
 
     private enum Key {
@@ -227,6 +286,12 @@ final class LightSettings: ObservableObject {
         static let releaseAfter = "lights.releaseAfter", hueBridges = "lights.hueBridges"
         static let artNetDevices = "lights.artNetDevices", previewCount = "lights.previewCount"
         static let switchedOff = "lights.switchedOff", effects = "lights.effects"
+        static let moments = "lights.moments", momentKinds = "lights.momentKinds", momentEvery = "lights.momentEvery"
+        static let momentLength = "lights.momentLength", momentSpeed = "lights.momentSpeed"
+        static let momentStrength = "lights.momentStrength", momentColor = "lights.momentColor"
+        static let momentOnBeat = "lights.momentOnBeat", quiet = "lights.quiet", quietThresholdDB = "lights.quietThresholdDB"
+        static let quietHold = "lights.quietHold", quietBrightness = "lights.quietBrightness"
+        static let quietFade = "lights.quietFade", quietColor = "lights.quietColor"
     }
 
     private func store<T: Encodable>(_ value: T, _ key: String) {
@@ -249,6 +314,18 @@ final class LightSettings: ObservableObject {
             Key.delayMs: 0.0,
             Key.releaseAfter: ReleaseAfter.thirtySeconds.rawValue,
             Key.previewCount: 3,
+            Key.moments: false,
+            Key.momentKinds: LightMoment.allCases.map(\.rawValue),
+            Key.momentEvery: Self.defaultMomentEvery,
+            Key.momentLength: Self.defaultMomentLength,
+            Key.momentSpeed: Self.defaultMomentSpeed,
+            Key.momentStrength: Self.defaultMomentStrength,
+            Key.momentOnBeat: true,
+            Key.quiet: false,
+            Key.quietThresholdDB: Self.defaultQuietThresholdDB,
+            Key.quietHold: Self.defaultQuietHold,
+            Key.quietBrightness: Self.defaultQuietBrightness,
+            Key.quietFade: Self.defaultQuietFade,
         ])
         enabled = defaults.bool(forKey: Key.enabled)
         mode = LightMode(rawValue: defaults.string(forKey: Key.mode) ?? "") ?? .auto
@@ -258,6 +335,24 @@ final class LightSettings: ObservableObject {
         delayMs = min(2000, max(0, defaults.double(forKey: Key.delayMs)))
         releaseAfter = ReleaseAfter(rawValue: defaults.integer(forKey: Key.releaseAfter)) ?? .thirtySeconds
         previewCount = min(12, max(1, defaults.integer(forKey: Key.previewCount)))
+        let store = defaults
+        let clamp = { (key: String, range: ClosedRange<Double>) -> Double in
+            min(range.upperBound, max(range.lowerBound, store.double(forKey: key)))
+        }
+        moments = defaults.bool(forKey: Key.moments)
+        momentKinds = Set((defaults.stringArray(forKey: Key.momentKinds) ?? []).compactMap(LightMoment.init(rawValue:)))
+        momentEvery = clamp(Key.momentEvery, Self.momentEveryRange)
+        momentLength = clamp(Key.momentLength, Self.momentLengthRange)
+        momentSpeed = clamp(Key.momentSpeed, Self.momentSpeedRange)
+        momentStrength = clamp(Key.momentStrength, 0.2...1)
+        momentColor = LightAccentColor(rawValue: defaults.string(forKey: Key.momentColor) ?? "") ?? .palette
+        momentOnBeat = defaults.bool(forKey: Key.momentOnBeat)
+        quiet = defaults.bool(forKey: Key.quiet)
+        quietThresholdDB = clamp(Key.quietThresholdDB, Self.quietThresholdRange)
+        quietHold = clamp(Key.quietHold, Self.quietHoldRange)
+        quietBrightness = clamp(Key.quietBrightness, Self.quietBrightnessRange)
+        quietFade = clamp(Key.quietFade, Self.quietFadeRange)
+        quietColor = LightAccentColor(rawValue: defaults.string(forKey: Key.quietColor) ?? "") ?? .palette
         hueBridges = []
         artNetDevices = []
         switchedOff = Set(defaults.stringArray(forKey: Key.switchedOff) ?? [])

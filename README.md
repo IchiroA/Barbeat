@@ -16,6 +16,7 @@ driven by whatever your Mac is playing.
 - **Kaleidoscope** (new in 2.0): a show mode that turns your screen into a kaleidoscope (Mirror, Crystal or Tunnel)
   that turns with the tempo, zooms on every beat and opens a flower of the music's spectrum. New in 2.3: drag it
   into a 3D tube you can spin, zoom out into a giant canvas on ultrawide screens, and twist it into a spiral.
+  New in 2.5: stamp your own picture into every wedge, and press ? for its sliders right over the show.
 - **Identify Song** (new in 2.3): asks Shazam what's playing and shows a full-screen page about the song: cover,
   details, links, colors from the cover, live tempo and spectrum, and synced lyrics (GitHub version). **Now Playing**
   keeps the page up like a visualizer and follows each new song. New in 2.4: Barbeat's own bars run along the
@@ -25,6 +26,8 @@ driven by whatever your Mac is playing.
   camera, or your iPhone.
 - **Voice**: colors and a glow that follow the singer, tuned against isolated vocals.
 - **Lights**: Philips Hue and WLED / Art-Net lights in the same colors, with mirror, sparkles and a sleep timer.
+  New in 2.5: occasional **Moments** (chase, ripple, rainbow…), a dim **Quiet glow** for soft passages, and the
+  **Light Pad**, a floating board of animated pads (keys 1–9 and 0) to play the lights by hand.
 - **`barbeat://` links** for Shortcuts, Stream Deck and Raycast, and updates that install themselves (with your OK).
 
 Made by **Ichiro Ashihara** (@IchiroA). © 2026 Ichiro Ashihara.
@@ -199,6 +202,12 @@ Identify Song, Lights setup, `barbeat://` links, help and the [privacy policy](h
   while it faces you and pulls back as it turns side-on (`tubeDistance`). Scroll or pinch: nearer or farther (tube)
   or **Zoom out** (flat, 0.5–4×, `kaleidoscope.zoom`). **Twist** (`kaleidoscope.twist`) spirals the wedges. R turns
   the tube back to face you, F switches flat and tube. Mirrors: 4, 6, 8, 10, 12 or 16.
+  **Picture stamp** (v2.5, `KaleidoscopeControls.swift`): a picture of your own (Choose Picture… in Settings ›
+  Kaleidoscope, or dropped on the show; copied to Application Support as `Kaleidoscope image.png`) drawn once per
+  wedge by `stampOver`, flat and on the tube, mirrored like the rest (every other copy flipped, top pointing out);
+  Size, Distance, Spin, Pulse, Opacity and Tint (`kaleidoscope.stamp*`). The Tunnel pattern carries it in rings that
+  flow with the travel. **? panel** (v2.5): ? or / opens a HUD panel of the sliders over the show (Esc or ? closes
+  it before Esc stops the show); Reset Sliders restores them, including the Glow, Flower, Wander and Vivid strengths.
 - **Identify Song** (v2.3, `SongIdentifier.swift`, page in `SongPage.swift`; the panel's Identify Song row): feeds
   what the tap already hears (from the ring buffer, nothing new is captured) to ShazamKit for up to 20 s and stops at
   the first match; only the signature goes to Apple. The app ID needs the ShazamKit App Service (enabled for
@@ -258,6 +267,23 @@ Identify Song, Lights setup, `barbeat://` links, help and the [privacy policy](h
     `lights.effects`.
   - Base glow, Beat flash, Brightness, Delay (0–2000 ms, for AirPlay/Bluetooth speakers) and "Give back after"
     silence (10 s / 30 s / 2 min / Never). Never more than 3 big flashes a second per light; Reduce motion halves flashes.
+  - **Moments** (off by default): once in a while a pattern takes over the lights for a few seconds, then hands back
+    to the music: Chase, Bounce, Ripple, Alternate, Wave and Rainbow (each can be switched off, and tried with its ▶
+    button). **Every** 10 s–5 min (each gap random within 40%), **Length** 1–15 s, **Speed** 0.25–3×, **Strength**
+    (how much it covers the music), **Color** (Palette / White / Warm white) and **Start on a beat**. One scheduler
+    times them for all devices, so they play together; a device with too few lights for the pattern plays Alternate
+    (2 lights) or Rainbow (1). Still capped at 3 big flashes a second. Saved as `lights.moment*`.
+  - **Quiet glow** (off by default): when the music stays under **Below** (−70 to −10 dB, with a live meter) for
+    **Hold** (0–10 s), the lights settle over **Fade** into a steady **Glow** (1–30%) in a slowly changing palette
+    color, White or Warm white, with no beats, sparkles or Moments. Louder music brings the show back at once.
+    Saved as `lights.quiet*`.
+  - **Light Pad** (the pads button on the menu bar panel's Lights row, or Open Light Pad in the Lights window): a
+    floating board of 10 pads, each with a little animation of what it does (same math as the lights). 1–6 the
+    Moments (a tap plays one for **Tap length**, holding keeps it going until you let go), 7 **Flash** (one white
+    hit), 8 **Blackout** and 9 **Glow** (while held), 0 **Stop**. The number keys work while the pad is the front
+    window; Speed, Strength, Tap length and Auto Moments are on the pad too. Pads light up while their Moment runs,
+    automatic ones included. Still capped at 3 big flashes a second. Test flags: `--lightpad-snapshot out.png`,
+    `--lightpad-demo` (scripted presses, with `--lights-log`).
   - **Hue**: Bonjour discovery (or Philips' discovery service, or an IP), pairing by the bridge button, keys in the
     Keychain, certificate pinned on first use. Streams to a Hue **Entertainment area** (made in the Hue app) over
     DTLS 1.2 PSK (UDP 2100, HueStream v2, XY + brightness), using the area's light positions for left/right.
@@ -343,6 +369,10 @@ The icon is drawn by `scripts/make-icon.swift` (`swift scripts/make-icon.swift` 
 | `--voice-snapshot out.png` | Renders the Voice window offscreen and saves it, then quits |
 | `--pulse-snapshot out.png` | Draws the beat pulse's edge glow (on the saved sides) and whole-screen wash over a grey screen, then quits |
 | `--kaleidoscope-image picture.png out.png [mirrors] [mirror\|crystal\|tunnel]` | Draws the kaleidoscope of a picture offscreen (no screen capture) at 1280×800 (times `--snapshot-scale`), then quits; `--k-tube --k-yaw A --k-pitch B --k-near N` draws the 3D tube, `--k-zoom Z` and `--k-twist T` the zoom and twist, `--k-size WxH` another screen shape (1280x360 for 32:9) |
+| `--k-stamp picture.png` | With `--kaleidoscope-image`: stamps that picture (`--k-stamp-size`, `--k-stamp-distance`, `--k-stamp-turn`, `--k-stamp-tint`) |
+| `--kaleidoscope-controls-snapshot out.png [picture]` | Renders the kaleidoscope's ? panel offscreen, then quits |
+| `--lightpad-snapshot out.png` | Renders the Light Pad offscreen, then quits |
+| `--lightpad-demo` | Presses the Light Pad's pads on a fixed script (tap, hold, Flash, Blackout, Glow, Stop); use with `--lights-log` |
 | `--kaleidoscope-start` | Starts the kaleidoscope a second after launch, only if Screen Recording is already allowed |
 | `--snapshot-delay N` | With `--settings-snapshot` or `--song-snapshot`: waits N seconds instead of 2.5 or 3 (say, for the beat clock to lock on in demo mode) |
 | `--identify [N]` | Asks Shazam what's playing N seconds after launch (3 by default) and prints what came back; `--identify-catalog file.shazamcatalog` matches against a local catalog instead |
@@ -397,13 +427,16 @@ or under 3 flashes a second. The tuning constants are at the top of `Sources/Men
 | `Effects.swift` | Spark particles and the waterfall's history texture |
 | `Palette.swift`, `Settings.swift`, `SettingsView.swift` | Colors (incl. custom gradient and drift), saved preferences, menu bar panel |
 | `GradientEditor.swift` | The Custom colors editor and its color picker |
-| `Lights/LightShow.swift` | The light show: modes, colors from the palette, envelopes, safety cap (Foundation only) |
+| `Lights/LightShow.swift` | The light show: modes, colors from the palette, envelopes, Moments, Quiet glow, safety cap (Foundation only) |
 | `Lights/LightHub.swift` | Runs the show for every device, delay, take-over / give-back, sleep, preview |
 | `Lights/Hue.swift`, `Lights/HueOutput.swift` | Hue client, discovery, pairing, DTLS stream, snapshot and restore |
 | `Lights/ArtNet.swift` | Art-Net packets, DMX layout, node search, WLED detection, output |
 | `Lights/LightSettings.swift`, `Lights/LightsView.swift` | Light settings and Keychain, the Lights window and panel row |
+| `Lights/LightPad.swift` | The Light Pad: its floating window, number keys and animated pads |
 | `ScreenColors.swift` | Screen colors: ScreenCaptureKit streams per display (or one app's window), frame analysis, smoothing |
 | `EdgeGlow.swift` | The edge glow's looks, colors and the comets' beat-locked motion |
+| `Kaleidoscope.swift` | The kaleidoscope show: its window, Metal shader, flat and 3D tube, drag and keys |
+| `KaleidoscopeControls.swift` | The kaleidoscope's picture stamp (load, store, texture) and its ? panel of sliders |
 | `SongIdentifier.swift` | Identify Song: ShazamKit lookups from the tap's samples, the song's details, the panel row |
 | `SongPage.swift` | The full-screen song page and Now Playing: window, cover and its colors, live tiles, history, snapshots |
 | `Lyrics.swift` | Lyrics from LRCLIB for the song page (GitHub build only) |

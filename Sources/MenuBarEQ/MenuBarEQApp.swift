@@ -129,6 +129,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { NSApp.terminate(nil) }
             }
         }
+        // `--kaleidoscope-controls-snapshot out.png [picture]` draws the kaleidoscope's "?" panel (with `picture` as
+        // the stamp, saved as if chosen), then quits.
+        if let i = args.firstIndex(of: "--kaleidoscope-controls-snapshot"), i + 1 < args.count {
+            let path = args[i + 1]
+            if i + 2 < args.count, !args[i + 2].hasPrefix("--") {
+                if let problem = KaleidoscopeSettings.shared.useStamp(from: URL(fileURLWithPath: args[i + 2])) {
+                    print("kaleidoscope controls: \(problem)")
+                } else {
+                    print("kaleidoscope controls: stamp saved to \(KaleidoscopeStamp.storedURL.path)")
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                // The real panel's level and size, placed on the main screen (not shown).
+                if let screen = NSScreen.main {
+                    let panel = KaleidoscopeControlsPanel(settings: .shared, controller: .shared)
+                    panel.place(on: screen)
+                    print("kaleidoscope controls: panel level \(panel.level.rawValue) (show covers at \(NSWindow.Level.statusBar.rawValue + 1)), frame \(panel.frame)")
+                }
+                PanelSnapshot.save(KaleidoscopeControlsView(settings: .shared, controller: .shared), width: 380, to: path)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { NSApp.terminate(nil) }
+            }
+        }
         if let i = args.firstIndex(of: "--icon-snapshot"), i + 1 < args.count {
             let path = args[i + 1]
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
@@ -163,6 +185,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 PanelSnapshot.save(to: path)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { NSApp.terminate(nil) }
             }
+        }
+        // `--lightpad-snapshot out.png`: draws the Light Pad offscreen, then quits.
+        if let i = args.firstIndex(of: "--lightpad-snapshot"), i + 1 < args.count {
+            let path = args[i + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                PanelSnapshot.save(LightPadView(settings: .shared, hub: .shared), width: 532, to: path)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { NSApp.terminate(nil) }
+            }
+        }
+        // `--lightpad-demo`: presses the Light Pad's pads on a fixed script (with --lights-log, for testing).
+        if args.contains("--lightpad-demo") {
+            let hub = LightHub.shared
+            let script: [(Double, () -> Void)] = [
+                (4, { hub.padDown(.moment(.chase)) }), (4.1, { hub.padUp(.moment(.chase)) }),        // tap
+                (9, { hub.padDown(.moment(.wave)) }), (16, { hub.padUp(.moment(.wave)) }),          // hold 7 s
+                (18, { hub.padDown(.flash) }), (18.1, { hub.padUp(.flash) }),
+                (20, { hub.padDown(.blackout) }), (22, { hub.padUp(.blackout) }),
+                (24, { hub.padDown(.glow) }), (26, { hub.padUp(.glow) }),
+                (28, { hub.padDown(.moment(.ripple)) }), (28.1, { hub.padUp(.moment(.ripple)) }),
+                (29, { hub.padDown(.stop) }), (29.1, { hub.padUp(.stop) }),
+            ]
+            for (at, action) in script { DispatchQueue.main.asyncAfter(deadline: .now() + at, execute: action) }
         }
         if let i = args.firstIndex(of: "--lights-snapshot"), i + 1 < args.count {
             let path = args[i + 1]
