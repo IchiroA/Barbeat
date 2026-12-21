@@ -195,8 +195,12 @@ final class LightSettings: ObservableObject {
     @Published var momentKinds: Set<LightMoment> {
         didSet { defaults.set(momentKinds.map(\.rawValue).sorted(), forKey: Key.momentKinds) }
     }
-    /// About how many seconds between them (each gap is picked at random within 40% of this).
-    @Published var momentEvery: Double { didSet { defaults.set(momentEvery, forKey: Key.momentEvery) } }
+    /// Timed: each gap is picked at random between these (seconds). Automatic: the shortest gap allowed, and the
+    /// longest wait before one plays anyway.
+    @Published var momentEveryMin: Double { didSet { defaults.set(momentEveryMin, forKey: Key.momentEveryMin) } }
+    @Published var momentEveryMax: Double { didSet { defaults.set(momentEveryMax, forKey: Key.momentEveryMax) } }
+    /// Timed (at random within the range) or Automatic (when the music changes: build-up, drop, breakdown, tempo).
+    @Published var momentTiming: MomentTiming { didSet { defaults.set(momentTiming.rawValue, forKey: Key.momentTiming) } }
     @Published var momentLength: Double { didSet { defaults.set(momentLength, forKey: Key.momentLength) } }
     @Published var momentSpeed: Double { didSet { defaults.set(momentSpeed, forKey: Key.momentSpeed) } }
     @Published var momentStrength: Double { didSet { defaults.set(momentStrength, forKey: Key.momentStrength) } }
@@ -212,7 +216,7 @@ final class LightSettings: ObservableObject {
     @Published var quietColor: LightAccentColor { didSet { defaults.set(quietColor.rawValue, forKey: Key.quietColor) } }
 
     static let defaultBaseGlow = 0.16, defaultBeatFlash = 0.64, defaultMaxBrightness = 1.0
-    static let defaultMomentEvery = 45.0, defaultMomentLength = 4.0, defaultMomentSpeed = 1.0, defaultMomentStrength = 0.85
+    static let defaultMomentEveryMin = 30.0, defaultMomentEveryMax = 60.0, defaultMomentLength = 4.0, defaultMomentSpeed = 1.0, defaultMomentStrength = 0.85
     static let momentEveryRange = 10.0...300.0, momentLengthRange = 1.0...15.0, momentSpeedRange = 0.25...3.0
     static let defaultQuietThresholdDB = -40.0, defaultQuietHold = 2.0, defaultQuietBrightness = 0.05, defaultQuietFade = 1.5
     static let quietThresholdRange = -70.0...(-10.0), quietHoldRange = 0.0...10.0, quietBrightnessRange = 0.01...0.3
@@ -244,7 +248,9 @@ final class LightSettings: ObservableObject {
 
     func resetMoments() {
         momentKinds = Set(LightMoment.allCases)
-        momentEvery = Self.defaultMomentEvery
+        momentEveryMin = Self.defaultMomentEveryMin
+        momentEveryMax = Self.defaultMomentEveryMax
+        momentTiming = .timed
         momentLength = Self.defaultMomentLength
         momentSpeed = Self.defaultMomentSpeed
         momentStrength = Self.defaultMomentStrength
@@ -265,7 +271,9 @@ final class LightSettings: ObservableObject {
                                   maxBrightness: Float(maxBrightness), reduceFlashing: false)
         o.moments = moments
         o.momentKinds = momentKinds
-        o.momentEvery = Float(momentEvery)
+        o.momentEveryMin = Float(momentEveryMin)
+        o.momentEveryMax = Float(max(momentEveryMin, momentEveryMax))
+        o.momentAutomatic = momentTiming == .automatic
         o.momentLength = Float(momentLength)
         o.momentSpeed = Float(momentSpeed)
         o.momentStrength = Float(momentStrength)
@@ -287,6 +295,8 @@ final class LightSettings: ObservableObject {
         static let artNetDevices = "lights.artNetDevices", previewCount = "lights.previewCount"
         static let switchedOff = "lights.switchedOff", effects = "lights.effects"
         static let moments = "lights.moments", momentKinds = "lights.momentKinds", momentEvery = "lights.momentEvery"
+        static let momentEveryMin = "lights.momentEveryMin", momentEveryMax = "lights.momentEveryMax"
+        static let momentTiming = "lights.momentTiming"
         static let momentLength = "lights.momentLength", momentSpeed = "lights.momentSpeed"
         static let momentStrength = "lights.momentStrength", momentColor = "lights.momentColor"
         static let momentOnBeat = "lights.momentOnBeat", quiet = "lights.quiet", quietThresholdDB = "lights.quietThresholdDB"
@@ -316,7 +326,9 @@ final class LightSettings: ObservableObject {
             Key.previewCount: 3,
             Key.moments: false,
             Key.momentKinds: LightMoment.allCases.map(\.rawValue),
-            Key.momentEvery: Self.defaultMomentEvery,
+            Key.momentEveryMin: Self.defaultMomentEveryMin,
+            Key.momentEveryMax: Self.defaultMomentEveryMax,
+            Key.momentTiming: MomentTiming.timed.rawValue,
             Key.momentLength: Self.defaultMomentLength,
             Key.momentSpeed: Self.defaultMomentSpeed,
             Key.momentStrength: Self.defaultMomentStrength,
@@ -341,7 +353,16 @@ final class LightSettings: ObservableObject {
         }
         moments = defaults.bool(forKey: Key.moments)
         momentKinds = Set((defaults.stringArray(forKey: Key.momentKinds) ?? []).compactMap(LightMoment.init(rawValue:)))
-        momentEvery = clamp(Key.momentEvery, Self.momentEveryRange)
+        // Before the range there was one "Every" value, and gaps fell within 40% of it: keep exactly that span.
+        let saved = defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")
+        if saved?[Key.momentEveryMin] == nil, let every = saved?[Key.momentEvery] as? Double {
+            let low = (every * 0.6 / 5).rounded() * 5, high = (every * 1.4 / 5).rounded() * 5
+            defaults.set(min(Self.momentEveryRange.upperBound, max(Self.momentEveryRange.lowerBound, low)), forKey: Key.momentEveryMin)
+            defaults.set(min(Self.momentEveryRange.upperBound, max(Self.momentEveryRange.lowerBound, high)), forKey: Key.momentEveryMax)
+        }
+        momentEveryMin = clamp(Key.momentEveryMin, Self.momentEveryRange)
+        momentEveryMax = max(clamp(Key.momentEveryMin, Self.momentEveryRange), clamp(Key.momentEveryMax, Self.momentEveryRange))
+        momentTiming = MomentTiming(rawValue: defaults.string(forKey: Key.momentTiming) ?? "") ?? .timed
         momentLength = clamp(Key.momentLength, Self.momentLengthRange)
         momentSpeed = clamp(Key.momentSpeed, Self.momentSpeedRange)
         momentStrength = clamp(Key.momentStrength, 0.2...1)
@@ -418,4 +439,11 @@ enum Keychain {
                                     kSecAttrAccount as String: account]
         SecItemDelete(query as CFDictionary)
     }
+}
+
+/// When Moments come.
+enum MomentTiming: String, CaseIterable, Identifiable {
+    case timed, automatic
+    var id: String { rawValue }
+    var title: String { self == .timed ? "Timed" : "Automatic" }
 }

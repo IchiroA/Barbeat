@@ -238,10 +238,13 @@ final class LightShow {
         /// Screen colors' light beams flash the lights next to them, in the beam's color (0 = off, 1 = full).
         var beamFlash: Float = 0
 
-        /// Moments: a pattern takes over the lights about every `momentEvery` seconds (give or take 40%).
+        /// Moments: a pattern takes over the lights every `momentEveryMin` to `momentEveryMax` seconds (at random),
+        /// or, with `momentAutomatic`, when the music changes (but never closer than the min, never longer than the max).
         var moments = false
         var momentKinds: Set<LightMoment> = Set(LightMoment.allCases)
-        var momentEvery: Float = 45
+        var momentEveryMin: Float = 30
+        var momentEveryMax: Float = 60
+        var momentAutomatic = false
         /// Seconds one lasts.
         var momentLength: Float = 4
         /// 1 = normal; 2 = twice as fast.
@@ -253,6 +256,8 @@ final class LightShow {
         var momentOnBeat = true
         /// Start this one now (from `MomentScheduler`, Try in the Lights window, or the Light Pad).
         var forceMoment: LightMoment?
+        /// The forced Moment speeds up as it goes (a build-up).
+        var forceRamp = false
         /// Light Pad: this Moment's pad is held down, so it keeps going until it's let go.
         var heldMoment: LightMoment?
         /// Light Pad: end the running Moment now (Stop, or a held pad let go).
@@ -308,6 +313,7 @@ final class LightShow {
     private var padFlash: Float = 0
     private var blackout: Float = 0
     private var momentLength: Float = 4
+    private var momentRamp = false
 
     /// Never more than this many large flashes a second (the photosensitive-seizure guideline).
     static let maxFlashesPerSecond = 3
@@ -543,6 +549,7 @@ final class LightShow {
             // Too few lights for it here: the closest thing that works on this device.
             start(n >= asked.minimumLights ? asked : (n >= 2 ? .alternate : .rainbow), options: o)
             momentAsked = asked
+            momentRamp = o.forceRamp
         }
         guard moment != nil else { return 0 }
         momentTime += dt
@@ -582,7 +589,9 @@ final class LightShow {
         let u = spot[i]
         // Slower with Reduce motion.
         let speed = o.momentSpeed * (o.reduceFlashing ? 0.6 : 1)
-        let p = momentTime * speed
+        // A build-up's Moment ends twice as fast as it starts (p is the integral of the rising speed).
+        let p = momentRamp ? speed * (momentTime + momentTime * momentTime / (2 * max(0.5, momentLength)))
+                           : momentTime * speed
         let low: Float = 0.04
         if kind == .rainbow {
             return (max(brightness[i], 0.75), Self.hue(Self.rainbowHue(at: u, time: p)))
@@ -784,34 +793,92 @@ final class MomentScheduler {
     private var waiting: Float = 0
     private var armed = true
     private var last: LightMoment?
+    private var since: Float = 0                     // seconds since the last Moment (Automatic)
+    private var queued: MusicChange?                 // heard, waiting for a beat
+    private var queuedDebug = ""
+    /// What the detector measured when it heard `lastChange` (for the log).
+    private(set) var lastDebug = ""
+    let changes = MusicChangeDetector()
+    /// The change that picked the last Moment (for the log), nil for a timed one.
+    private(set) var lastChange: MusicChange?
+    /// The last Moment speeds up as it goes.
+    private(set) var lastRamps = false
 
     /// Call once a frame. Returns a Moment to start now, if it's time. `lightCount`: the most lights on any device.
-    func tick(signals s: LightSignals, options o: Options, lightCount: Int, playing: Bool, dt: Float) -> LightMoment? {
+    func tick(signals s: LightSignals, options o: Options, lightCount: Int, playing: Bool,
+              bpm: Float = 0, tempoSure: Bool = false, quickBPM: Float = 0, quickSure: Float = 0,
+              dt: Float) -> LightMoment? {
         let kick = s.mid.kick
         if kick < 0.04 { armed = true }
         let beat = armed && kick > 0.05
         if beat { armed = false }
+        let heard = o.moments && o.momentAutomatic
+            ? changes.update(levels: s.mid.levels, rms: s.level, bpm: bpm, tempoSure: tempoSure, quickBPM: quickBPM,
+                             quickSure: quickSure, playing: s.silence < 1, dt: Double(dt))
+            : nil
         guard o.moments, playing, lightCount > 0 else {
             waiting = 0
+            queued = nil
             return nil
         }
+        let fits = o.momentKinds.filter { lightCount >= $0.minimumLights }
+        guard !fits.isEmpty else { return nil }
+
+        if o.momentAutomatic {
+            since += dt
+            let gap = max(o.momentEveryMin, o.momentLength + 1)
+            // A drop after a build-up's or breakdown's Moment is the payoff: it takes over at once (after 1.5 s).
+            let payoff = heard == .drop && (lastChange == .buildUp || lastChange == .breakdown) && since >= 1.5
+            if let heard, since >= gap || payoff { queued = heard; queuedDebug = changes.debug; waiting = 0 }
+            var change = queued
+            if change == nil {
+                // Nothing happened for the longest wait: one anyway, so the lights never go a whole song without.
+                guard since >= max(gap, o.momentEveryMax) else { return nil }
+            }
+            // Drops and tempo shifts land on a beat; a build-up or breakdown is already under way, so it starts now.
+            if change == .drop || change == .tempoShift || change == nil {
+                waiting += dt
+                guard !o.momentOnBeat || beat || waiting > (change == nil ? 4 : 0.6) else { return nil }
+            }
+            waiting = 0
+            queued = nil
+            since = 0
+            lastChange = change
+            lastDebug = queuedDebug
+            lastRamps = change?.ramps ?? false
+            var pick: LightMoment?
+            if let wanted = change?.moments {
+                pick = wanted.first { fits.contains($0) && $0 != last } ?? wanted.first { fits.contains($0) }
+            }
+            if pick == nil {
+                var choices = fits.filter { $0 != last }
+                if choices.isEmpty { choices = fits }
+                pick = choices.randomElement()
+                change = nil
+            }
+            last = pick
+            return pick
+        }
+
         countdown -= dt
         guard countdown <= 0 else { return nil }
         // On a beat if asked (giving up after 4 s of waiting), so it lands with the music.
         waiting += dt
         guard !o.momentOnBeat || beat || waiting > 4 else { return nil }
         waiting = 0
-        countdown = max(o.momentLength + 2, o.momentEvery * Float.random(in: 0.6...1.4))
-        let fits = o.momentKinds.filter { lightCount >= $0.minimumLights }
+        countdown = max(o.momentLength + 2, Float.random(in: o.momentEveryMin...max(o.momentEveryMin, o.momentEveryMax)))
         var choices = fits.filter { $0 != last }
         if choices.isEmpty { choices = fits }
         last = choices.randomElement()
+        lastChange = nil
+        lastRamps = false
         return last
     }
 
     /// Try: pushes the next automatic one back, so they don't come right after each other.
     func tried(_ o: Options) {
-        countdown = max(countdown, o.momentLength + o.momentEvery * 0.6)
+        countdown = max(countdown, o.momentLength + o.momentEveryMin)
+        since = 0
     }
 
     typealias Options = LightShow.Options

@@ -27,6 +27,12 @@ final class BeatTracker {
     private(set) var beatStrength: Float = 0
     /// Beats counted so far (for the tuning harness).
     private(set) var beats = 0
+    /// A quick second opinion on the tempo from only the last 8 beats (2.5 to 8 s), for spotting tempo changes
+    /// sooner than the clock, which weighs the whole 8 s and waits 2 s before switching. 0 until there is one.
+    /// Fast music fills 8 beats sooner, so it answers sooner. It never moves the clock.
+    private(set) var quickBPM: Float = 0
+    /// How clear the beat is in that short window, 0...1 (like the tempo part of `confidence`).
+    private(set) var quickSure: Float = 0
 
     static let rate: Double = 60             // onset samples per second
     /// How much earlier than the clock's beat the beat is reported (seconds).
@@ -58,7 +64,7 @@ final class BeatTracker {
     func reset() {
         onsets = [Float](repeating: 0, count: length)
         head = 0; filled = 0; previous = []; pending = 0; accumulated = 0; sinceEstimate = 0
-        period = 0; candidate = 0; candidateTime = 0; bpm = 0; phase = 0; confidence = 0; isBeat = false
+        period = 0; candidate = 0; candidateTime = 0; bpm = 0; quickBPM = 0; quickSure = 0; phase = 0; confidence = 0; isBeat = false
         beatStrength = 0; onsetFloor = 0; recentPeak = 0; lastOnset = 0; rising = false; aligned = false; hits = []
         fired = false
     }
@@ -162,7 +168,21 @@ final class BeatTracker {
     /// Autocorrelation of the onset history, weighted toward common tempos, with each lag also scored by its
     /// double (a beat at that period usually comes with one at twice the period).
     private func estimateTempo(dt: Double) {
-        let n = filled
+        guard let (estimate, peakiness) = autocorrelate(samples: filled) else { return }
+        if period > 0 {
+            // The quick look: the last 8 beats at the tempo it has been following.
+            let window = min(filled, Int(Self.rate * min(8, max(2.5, period * 8))))
+            if let (quick, quickPeak) = autocorrelate(samples: window) {
+                quickBPM = Float(60 / quick)
+                quickSure = min(1, max(0, (quickPeak - 1.4) / 1.6))
+            }
+        }
+        follow(estimate: estimate, peakiness: peakiness, dt: dt)
+    }
+
+    /// Autocorrelation of the newest `samples` onsets: the best beat period (seconds) and how much it stands out.
+    private func autocorrelate(samples: Int) -> (Double, Float)? {
+        let n = samples
         // Mean-removed onsets, newest last.
         var e = [Float](repeating: 0, count: n)
         var mean: Float = 0
@@ -192,7 +212,7 @@ final class BeatTracker {
             total += score; count += 1
             if score > best { best = score; bestLag = lag }
         }
-        guard bestLag > 0, total > 0 else { return }
+        guard bestLag > 0, total > 0 else { return nil }
         // Parabolic peak for a finer period.
         var lag = Double(bestLag)
         if bestLag > minLag, bestLag < maxLag {
@@ -200,8 +220,10 @@ final class BeatTracker {
             let den = a - 2 * b + c
             if den < 0 { lag += Double(0.5 * (a - c) / den) }
         }
-        let estimate = lag / Self.rate
-        let peakiness = best / (total / count)              // about 1.5 for no rhythm, 3+ for a clear beat
+        return (lag / Self.rate, best / (total / count))    // peakiness: about 1.5 for no rhythm, 3+ for a clear beat
+    }
+
+    private func follow(estimate: Double, peakiness: Float, dt: Double) {
 
         // Follow small changes; switch to a different tempo only after it has won for two seconds.
         if period == 0 {

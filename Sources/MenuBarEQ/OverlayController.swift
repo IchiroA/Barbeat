@@ -581,12 +581,13 @@ final class OverlayController: NSObject {
         updateVoice(ring: fresh ? ring : nil, sampleRate: sampleRate, dt: dt)
         MenuBarIcon.shared.update(levels: analyzer.mid.levels, playing: fresh && analyzer.rms > 0.0005, now: lastStep)
         let colors = FrameColors.current(settings: settings, display: NSScreen.screens.first?.displayID, time: CACurrentMediaTime())
-        lights.tick(analyzer: analyzer, sound: fresh ? analyzer.rms : 0, dt: dt, colors: colors,
-                    stereoLayout: stereoStrip, voice: VoiceFrame.current, voiceOn: voiceSettings.enabled || voice.demo)
-        if pulseSettings.enabled || kaleidoscope.running || comets || songPage {
+        if pulseSettings.enabled || kaleidoscope.running || comets || songPage || lights.wantsTempo {
             beatClock.update(levels: analyzer.mid.levels, playing: fresh && analyzer.rms > 0.0005, dt: dt)
             TempoMonitor.shared.update(beatClock, now: lastStep)
         }
+        lights.tick(analyzer: analyzer, sound: fresh ? analyzer.rms : 0, dt: dt, colors: colors,
+                    stereoLayout: stereoStrip, voice: VoiceFrame.current, voiceOn: voiceSettings.enabled || voice.demo,
+                    tempo: beatClock)
         if songPage {
             SongPageStrip.feed(analyzer: analyzer, sparks: sparks)
             let voiceOn = voiceSettings.enabled || voice.demo

@@ -248,9 +248,36 @@ struct LightsView: View {
                 if settings.momentKinds.isEmpty {
                     problem("Pick at least one pattern.")
                 }
-                slider("Every", value: $settings.momentEvery, in: LightSettings.momentEveryRange, step: 5,
-                       text: duration(settings.momentEvery),
-                       help: "About how long between Moments. Each gap is a little different, so they don't feel mechanical.")
+                HStack(spacing: 8) {
+                    Text("When")
+                        .font(.callout)
+                        .frame(width: 110, alignment: .leading)
+                    Picker("When", selection: $settings.momentTiming) {
+                        ForEach(MomentTiming.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
+                .help("Timed: at random within the Every range. Automatic: when the music changes — a build-up, a drop, a breakdown or a new tempo — with a Moment that suits it.")
+                HStack(spacing: 8) {
+                    Text(settings.momentTiming == .automatic ? "Gap" : "Every")
+                        .font(.callout)
+                        .frame(width: 110, alignment: .leading)
+                    RangeSlider(low: $settings.momentEveryMin, high: $settings.momentEveryMax,
+                                range: LightSettings.momentEveryRange, snap: Self.snapSeconds)
+                    Text(everyText)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(width: 64, alignment: .trailing)
+                }
+                .help(settings.momentTiming == .automatic
+                      ? "Never closer together than the left end, and never longer than the right end without one (then one plays anyway)."
+                      : "Each gap between Moments is picked at random between the two ends. Put them together for a fixed gap.")
+                if settings.momentTiming == .automatic {
+                    caption("Listens for build-ups (Chase or Wave, speeding up), drops (Ripple or Rainbow, on the beat), breakdowns (a slow Wave) and tempo changes (Bounce). Uses the patterns you picked above.")
+                }
                 slider("Length", value: $settings.momentLength, in: LightSettings.momentLengthRange, step: 0.5,
                        text: String(format: "%.1f s", settings.momentLength),
                        help: "How long each Moment lasts.")
@@ -321,6 +348,20 @@ struct LightsView: View {
             .labelsHidden()
         }
         .help(help)
+    }
+
+    private var everyText: String {
+        let low = settings.momentEveryMin, high = max(low, settings.momentEveryMax)
+        if low == high { return duration(low) }
+        if high <= 120 { return "\(Int(low))–\(Int(high)) s" }
+        return "\(duration(low))–\(duration(high))"
+    }
+
+    /// Every's steps: 1 s up to 30 s, 5 s up to 2 minutes, then 15 s.
+    private static func snapSeconds(_ v: Double) -> Double {
+        if v < 30 { return v.rounded() }
+        if v < 120 { return (v / 5).rounded() * 5 }
+        return (v / 15).rounded() * 15
     }
 
     private func duration(_ seconds: Double) -> String {
@@ -715,7 +756,7 @@ struct LightsView: View {
             Text(text)
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .frame(width: 56, alignment: .trailing)
+                .frame(width: 64, alignment: .trailing)
         }
         .help(help)
     }
@@ -950,5 +991,78 @@ struct SleepTimerControl: View {
         case 90: return "1 hour 30 minutes"
         default: return "\(Int(minutes)) minutes"
         }
+    }
+}
+
+/// A slider with two knobs, for a range (low...high). The scale is logarithmic, so short spans like 10–20 s get
+/// as much room as long ones. Drag a knob, or click the track to move the nearer one there.
+struct RangeSlider: View {
+    @Binding var low: Double
+    @Binding var high: Double
+    var range: ClosedRange<Double>
+    var snap: (Double) -> Double = { $0 }
+
+    private let knob: CGFloat = 18
+    @State private var dragging: Int?      // 0 = low, 1 = high
+
+    private func position(_ v: Double) -> Double {
+        let a = log(range.lowerBound), z = log(range.upperBound)
+        return (log(min(range.upperBound, max(range.lowerBound, v))) - a) / (z - a)
+    }
+
+    private func value(_ p: Double) -> Double {
+        let a = log(range.lowerBound), z = log(range.upperBound)
+        return min(range.upperBound, max(range.lowerBound, snap(exp(a + min(1, max(0, p)) * (z - a)))))
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let span = max(1, geo.size.width - knob)
+            let x0 = CGFloat(position(low)) * span, x1 = CGFloat(position(max(low, high))) * span
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Color.primary.opacity(0.12))
+                    .frame(height: 4)
+                Capsule()
+                    .fill(Color.accentColor)
+                    .frame(width: max(4, x1 - x0), height: 4)
+                    .offset(x: x0 + knob / 2)
+                thumb(1, x: x1, span: span)
+                thumb(0, x: x0, span: span)
+            }
+            .frame(height: geo.size.height)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                let p = Double((g.location.x - knob / 2) / span)
+                if dragging == nil {
+                    // Start with the nearer knob; when they sit together, the drag direction decides.
+                    let dl = abs(g.startLocation.x - knob / 2 - x0), dh = abs(g.startLocation.x - knob / 2 - x1)
+                    if abs(dl - dh) < 1 { dragging = g.location.x < g.startLocation.x ? 0 : (g.location.x > g.startLocation.x ? 1 : nil) }
+                    else { dragging = dl < dh ? 0 : 1 }
+                    if dragging == nil { return }
+                }
+                let v = value(p)
+                if dragging == 0 { low = min(v, high) } else { high = max(v, low) }
+            }.onEnded { _ in dragging = nil })
+        }
+        .frame(height: 22)
+    }
+
+    private func thumb(_ which: Int, x: CGFloat, span: CGFloat) -> some View {
+        Circle()
+            .fill(Color.white)
+            .overlay(Circle().strokeBorder(Color.black.opacity(0.15), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.3), radius: 1, y: 0.5)
+            .frame(width: knob, height: knob)
+            .offset(x: x)
+            .accessibilityElement()
+            .accessibilityLabel(which == 0 ? "Shortest" : "Longest")
+            .accessibilityValue("\(Int(which == 0 ? low : high)) seconds")
+            .accessibilityAdjustableAction { direction in
+                let current = which == 0 ? low : high
+                let step = Double(direction == .increment ? 1 : -1) * 0.03
+                let v = value(position(current) + step)
+                if which == 0 { low = min(v, high) } else { high = max(v, low) }
+            }
     }
 }
