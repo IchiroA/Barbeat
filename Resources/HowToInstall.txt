@@ -24,6 +24,16 @@ Install
 If macOS won't open the app
 Open System Settings > Privacy & Security, scroll down, and click "Open Anyway" next to Barbeat.
 
+New in 2.6
+Light Moments get a range: say every 10 to 20 seconds, picked at random in between. Or set When to
+Automatic, and Barbeat listens for the big changes in a song and plays a Moment to match: a chase that
+speeds up through a build-up, a ripple or rainbow on the drop, a slow wave in a breakdown, a bounce when
+the tempo changes.
+
+New in 2.5
+The Light Pad plays your lights by hand (keys 1 to 0), lights get occasional Moments and a calm Quiet
+glow, and the kaleidoscope can stamp your own picture into every wedge.
+
 New in 2.4
 The song page runs Barbeat's own bars along the bottom, in your style and the cover's colors, with the cover
 drifting behind it. Leave the page alone for 30 seconds and it turns into a screen saver: the buttons fade, the

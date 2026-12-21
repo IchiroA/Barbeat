@@ -105,6 +105,8 @@ final class LightHub: ObservableObject {
 
     /// The lights should run (the Lights switch, or virtual lights for testing).
     var isActive: Bool { settings.enabled || virtualCount != nil }
+    /// Automatic Moments listen for tempo shifts, so the beat clock has to run.
+    var wantsTempo: Bool { isActive && settings.moments && settings.momentTiming == .automatic }
     var isLive: Bool { outputs.contains { $0.state == .live } }
     /// Barbeat holds (or is busy with) some device's lights.
     var isHoldingLights: Bool { outputs.contains { [.live, .connecting, .givingBack].contains($0.state) } }
@@ -269,7 +271,7 @@ final class LightHub: ObservableObject {
 
     /// Called by the render loop every frame while Barbeat is listening.
     func tick(analyzer: SpectrumAnalyzer, sound: Float, dt: Double, colors: FrameColors, stereoLayout: Bool,
-              voice: VoiceFrame, voiceOn: Bool) {
+              voice: VoiceFrame, voiceOn: Bool, tempo: BeatTracker? = nil) {
         let now = CACurrentMediaTime()
         silence = sound > 0.0005 ? 0 : silence + dt
         guard isActive || previewWanted, !outputs.isEmpty else {
@@ -314,9 +316,16 @@ final class LightHub: ObservableObject {
             let playing = outputs.contains { shows[$0.id]?.isPlaying ?? false }
             let most = outputs.map(\.slots.count).max() ?? 0
             options.forceMoment = moments.tick(signals: signals, options: options, lightCount: most, playing: playing,
+                                               bpm: tempo?.bpm ?? 0,
+                                               tempoSure: (tempo?.confidence ?? 0) >= BeatTracker.sure,
+                                               quickBPM: tempo?.quickBPM ?? 0, quickSure: tempo?.quickSure ?? 0,
                                                dt: Float(dt))
+            options.forceRamp = options.forceMoment != nil && moments.lastRamps
+            if options.forceMoment != nil, let change = moments.lastChange {
+                note("music: \(change.rawValue) (\(moments.lastDebug))")
+            }
         }
-        if let started = options.forceMoment { note("moment: \(started.title)") }
+        if let started = options.forceMoment { note("moment: \(started.title)\(options.forceRamp ? " (speeding up)" : "")") }
 
         var frames: [String: [LightColor]] = [:]
         for output in outputs {

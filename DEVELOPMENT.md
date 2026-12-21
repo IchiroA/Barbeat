@@ -238,7 +238,16 @@ for testing, how to build and ship it, and a map of the code. For using Barbeat,
     silence (10 s / 30 s / 2 min / Never). Never more than 3 big flashes a second per light; Reduce motion halves flashes.
   - **Moments** (off by default): once in a while a pattern takes over the lights for a few seconds, then hands back
     to the music: Chase, Bounce, Ripple, Alternate, Wave and Rainbow (each can be switched off, and tried with its ▶
-    button). **Every** 10 s–5 min (each gap random within 40%), **Length** 1–15 s, **Speed** 0.25–3×, **Strength**
+    button). **When**: Timed or Automatic. **Every** is a two-knob range on a log scale (10 s–5 min, keys
+    `lights.momentEveryMin`/`Max`; the old single `lights.momentEvery` migrates to ×0.6…×1.4, its old spread): Timed
+    picks each gap at random inside it. **Automatic** (`lights.momentTiming` = automatic) plays one when
+    `MusicChangeDetector` (Lights/MusicChanges.swift) hears a build-up (Chase/Wave, speeding up), a drop (Ripple/Rainbow,
+    on the beat), a breakdown (Wave/Alternate) or a tempo shift (Bounce; heard first by BeatTracker.quickBPM, an autocorrelation of only the last 8 beats,
+    standing for 4 beats of the old tempo with quickSure >= 0.6, so about 3.7 s from 140 BPM to 6.3 s from 80 BPM;
+    the clock's own settled tempo + 4 s is the ~10 s fallback); the range's low end is the shortest gap, the
+    high end the longest wait before one plays anyway, and a drop right after a build-up's or breakdown's Moment takes
+    over at once. It needs the beat clock, so OverlayController runs it while Automatic is on. Tune with
+    `scripts/tune-moments` (prints every change heard and the Moments started; build line in its header). **Length** 1–15 s, **Speed** 0.25–3×, **Strength**
     (how much it covers the music), **Color** (Palette / White / Warm white) and **Start on a beat**. One scheduler
     times them for all devices, so they play together; a device with too few lights for the pattern plays Alternate
     (2 lights) or Rainbow (1). Still capped at 3 big flashes a second. Saved as `lights.moment*`.
@@ -396,6 +405,7 @@ or under 3 flashes a second. The tuning constants are at the top of `Sources/Men
 | `Effects.swift` | Spark particles and the waterfall's history texture |
 | `Palette.swift`, `Settings.swift`, `SettingsView.swift` | Colors (incl. custom gradient and drift), saved preferences, menu bar panel |
 | `GradientEditor.swift` | The Custom colors editor and its color picker |
+| `Lights/MusicChanges.swift` | Automatic Moments: hears build-ups, drops, breakdowns and tempo shifts (Foundation only) |
 | `Lights/LightShow.swift` | The light show: modes, colors from the palette, envelopes, Moments, Quiet glow, safety cap (Foundation only) |
 | `Lights/LightHub.swift` | Runs the show for every device, delay, take-over / give-back, sleep, preview |
 | `Lights/Hue.swift`, `Lights/HueOutput.swift` | Hue client, discovery, pairing, DTLS stream, snapshot and restore |
