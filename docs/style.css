@@ -31,7 +31,8 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-img { display: block; max-width: 100%; height: auto; }
+img, video { display: block; max-width: 100%; height: auto; }
+video { width: 100%; background: #000; }
 a { color: var(--link); text-decoration: none; }
 a:hover { text-decoration: underline; }
 code, kbd { font: 0.88em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 0.1em 0.4em; }
