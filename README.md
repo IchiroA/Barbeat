@@ -22,6 +22,11 @@
 </p>
 
 <p align="center">
+  <a href="https://ichiroa.github.io/Barbeat/#video"><img src="docs/images/watch-video.jpg" alt="Watch the 31-second video: a stage show in green and magenta with lasers, and Barbeat's bars and glow in the same colors"></a>
+  <br><sub><a href="https://ichiroa.github.io/Barbeat/#video">Watch Barbeat in 31 seconds</a>, with sound. The concert is simulated; Barbeat drew the bars and the glow.</sub>
+</p>
+
+<p align="center">
   <img src="docs/images/barbeat-desktop.jpg" alt="A plain dark desktop. Barbeat adds two things: cyan bars in the menu bar on both sides of the notch, and comets of light racing along the screen edges, magenta up the sides and cyan along the bottom.">
   <img src="docs/images/barbeat-menubar.jpg" alt="Close-up of the menu bar from the same picture: cyan bars on both sides of the notch, growing toward it">
   <br><sub>What Barbeat adds to your screen: bars in the menu bar and a glow around the edges, moving with the music.
