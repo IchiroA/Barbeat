@@ -60,7 +60,12 @@ final class AudioCapture {
     }
 
     let ring = SampleRingBuffer(capacity: 1 << 15)
-    private(set) var sampleRate: Double = 48_000
+    /// How fast samples arrive. Starts as what Core Audio says and is corrected by what `RateMeter` measures.
+    private(set) var sampleRate: Double = 48_000 {
+        didSet { if sampleRate != oldValue { onRateChange?(sampleRate) } }
+    }
+    /// Called on the main queue.
+    var onRateChange: ((Double) -> Void)?
     /// True between start() and stop(), including while waiting for an app or for permission.
     private(set) var isRunning = false
     /// True while sound is actually being read from a tap or device.
@@ -82,6 +87,8 @@ final class AudioCapture {
     /// The device the IO proc runs on: the aggregate (taps) or the input device itself.
     private var ioDeviceID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
+    /// Goes up with every capture, so a late measurement from an old one is ignored.
+    private var captureCount = 0
     private var tappedProcesses: Set<AudioObjectID> = []
     private let ioQueue = DispatchQueue(label: "MenuBarEQ.audio", qos: .userInteractive)
     private var listeners: [HAL.Listener] = []
@@ -277,8 +284,20 @@ final class AudioCapture {
     private func startIO(on device: AudioObjectID) throws {
         // Keep this block tiny: it just copies samples into the ring buffer.
         let ring = self.ring
-        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, device, ioQueue) { _, inputData, _, _, _ in
-            ring.write(inputData)
+        var meter = RateMeter()
+        var lastMeasured = 0.0
+        captureCount += 1
+        let capture = captureCount
+        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, device, ioQueue) { [weak self] _, inputData, inputTime, _, _ in
+            let frames = ring.write(inputData)
+            guard inputTime.pointee.mFlags.contains(.hostTimeValid),
+                  let rate = meter.add(hostTime: inputTime.pointee.mHostTime, frames: frames), rate != lastMeasured else { return }
+            lastMeasured = rate
+            DispatchQueue.main.async {
+                // Not if this capture was replaced meanwhile.
+                guard let self, self.isCapturing, self.captureCount == capture else { return }
+                self.sampleRate = rate
+            }
         }, "Creating audio callback")
         ioDeviceID = device
         try check(AudioDeviceStart(device, procID), "Starting audio capture")

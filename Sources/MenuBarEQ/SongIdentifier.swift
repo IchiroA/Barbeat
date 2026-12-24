@@ -64,6 +64,8 @@ final class SongIdentifier: NSObject, ObservableObject {
     private let queue = DispatchQueue(label: "com.ia.barbeat.song-id", qos: .utility)
     private var timer: DispatchSourceTimer?
     private var session: SHSession?
+    /// The local test catalog, if there is one.
+    private var catalog: SHCustomCatalog?
     private var ring: SampleRingBuffer?
     private var format: AVAudioFormat?
     private var cursor: UInt64 = 0
@@ -98,6 +100,7 @@ final class SongIdentifier: NSObject, ObservableObject {
             return
         }
         let session: SHSession
+        var customCatalog: SHCustomCatalog?
         if let catalogURL {
             let catalog = SHCustomCatalog()
             do {
@@ -108,6 +111,7 @@ final class SongIdentifier: NSObject, ObservableObject {
                 return
             }
             session = SHSession(catalog: catalog)
+            customCatalog = catalog
         } else {
             session = SHSession()
         }
@@ -118,6 +122,7 @@ final class SongIdentifier: NSObject, ObservableObject {
         queue.async { [self] in
             stopFeeding()
             self.session = session
+            catalog = customCatalog
             self.ring = source.ring
             self.format = format
             // Cursor 0: starts with whatever the ring still holds (its last ~0.7 s), then everything new.
@@ -131,6 +136,25 @@ final class SongIdentifier: NSObject, ObservableObject {
             timer.setEventHandler { [weak self] in self?.feed() }
             self.timer = timer
             timer.resume()
+        }
+    }
+
+    /// The sound's sample rate turned out to be different (main thread): a lookup under way starts its fingerprint
+    /// over with the right one, since a fingerprint made at the wrong rate can't match (or matches the wrong song).
+    func rateChanged() {
+        guard isListening, let source = audio?(), source.sampleRate > 0,
+              let format = AVAudioFormat(standardFormatWithSampleRate: source.sampleRate, channels: 1) else { return }
+        queue.async { [self] in
+            guard let old = session, self.format?.sampleRate != source.sampleRate else { return }
+            log(String(format: "now at %.0f Hz, starting the fingerprint over", source.sampleRate))
+            let fresh = catalog.map { SHSession(catalog: $0) } ?? SHSession()
+            old.delegate = nil
+            fresh.delegate = self
+            session = fresh
+            self.format = format
+            // The full time again, from here.
+            started = Date()
+            heard = 0
         }
     }
 

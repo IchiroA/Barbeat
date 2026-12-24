@@ -73,6 +73,10 @@ final class OverlayController: NSObject {
 
     func start() {
         tap.onEvent = { [weak self] event in self?.handle(event) }
+        tap.onRateChange = { [verbose] rate in
+            if verbose { print(String(format: "audio: samples arrive at %.0f Hz", rate)) }
+            SongIdentifier.shared.rateChanged()
+        }
         // "Identify song" listens to the same samples as the bars.
         SongIdentifier.shared.audio = { [weak self] in
             guard let self else { return nil }

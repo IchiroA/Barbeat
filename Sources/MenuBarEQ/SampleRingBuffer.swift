@@ -32,7 +32,9 @@ final class SampleRingBuffer {
 
     /// Takes the first two channels of any Float32 layout (interleaved or one buffer per channel)
     /// as left and right. Mono input goes to both sides.
-    func write(_ bufferList: UnsafePointer<AudioBufferList>) {
+    /// Returns how many frames came in.
+    @discardableResult
+    func write(_ bufferList: UnsafePointer<AudioBufferList>) -> Int {
         let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: bufferList))
         var frames = Int.max
         var lPtr: UnsafeMutablePointer<Float>?, lStride = 0
@@ -49,7 +51,7 @@ final class SampleRingBuffer {
                 }
             }
         }
-        guard let l = lPtr, frames > 0, frames != .max else { return }
+        guard let l = lPtr, frames > 0, frames != .max else { return 0 }
         let r = rPtr ?? l
         if rPtr == nil { rStride = lStride }
 
@@ -62,6 +64,7 @@ final class SampleRingBuffer {
         written &+= UInt64(frames)
         lastWrite = mach_absolute_time()
         os_unfair_lock_unlock(lock)
+        return frames
     }
 
     /// Writes separate left/right sample arrays (demo mode and the tuning harness).

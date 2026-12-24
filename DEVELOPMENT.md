@@ -355,6 +355,7 @@ The icon is drawn by `scripts/make-icon.swift` (`swift scripts/make-icon.swift` 
 | `--snapshot-delay N` | With `--settings-snapshot` or `--song-snapshot`: waits N seconds instead of 2.5 or 3 (say, for the beat clock to lock on in demo mode) |
 | `--identify [N]` | Asks Shazam what's playing N seconds after launch (3 by default) and prints what came back; `--identify-catalog file.shazamcatalog` matches against a local catalog instead |
 | `--demo-file song.mp3 [start]` | With `--demo`, plays a minute of that file (from `start` seconds, looping) into Barbeat instead of the made-up music, without listening to the Mac |
+| `--demo-mislabel N` | With `--demo`, the sound really runs at 44,100 Hz but is called 48,000 for the first N seconds, the way macOS can mislabel a tap (tests that Identify Song starts over at the right rate) |
 | `--song-snapshot out.png [found\|listening\|notfound\|failed\|waiting]` | Draws the song page offscreen (1440×900, or `--song-size WxH`) with a made-up song (`--song-art picture` for its cover), then quits; with `--identify` it draws what the real lookup found; `--song-lyrics` opens it on the lyrics, `--song-stay-up` as Now Playing, `--song-ambient` as the screen saver |
 | `--song-page` | With `--identify`, opens the song page the way the panel's Identify button does (`--song-stay-up` for Now Playing; `--song-recheck N` checks every N seconds instead of 45; `--song-ambient-after N` goes quiet after N idle seconds instead of 30) |
 | `--update-test` | Checks for an update now, downloads and verifies it, prints what happened and quits (never installs or shows a dialog) |
@@ -396,6 +397,7 @@ or under 3 flashes a second. The tuning constants are at the top of `Sources/Men
 | File | Role |
 | --- | --- |
 | `AudioCapture.swift` | Capture from system audio / one app (process tap + private aggregate device) or an input device; the source lists for the panel |
+| `RateMeter.swift` | Measures how many samples a second really arrive, since the rate Core Audio puts on a tap can be wrong |
 | `PictureSource.swift` | A camera or capture device as the picture for Screen colors and the kaleidoscope: the camera list, the shared capture, the permission explainer |
 | `SampleRingBuffer.swift` | Thread-safe stereo buffer between the audio thread and the render loop |
 | `SpectrumAnalyzer.swift` | FFT, log-spaced bands, auto level, smoothing, peak caps, VU meter, pulse |
