@@ -23,6 +23,8 @@ final class OverlayController: NSObject {
     private let pulseSettings = PulseSettings.shared
     /// The kaleidoscope show mode.
     private let kaleidoscope = KaleidoscopeController.shared
+    /// The Effects Pad's other effects.
+    private let effects = EffectsController.shared
     /// The music's tempo and a beat clock locked to it, for the beat pulse and the kaleidoscope.
     private let beatClock = BeatTracker()
 
@@ -108,7 +110,11 @@ final class OverlayController: NSObject {
         settings.$enabled.dropFirst().receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.applyRunning() }.store(in: &cancellables)
         lights.onActiveChange = { [weak self] in self?.applyRunning() }
-        kaleidoscope.onRunningChange = { [weak self] in self?.applyRunning() }
+        kaleidoscope.onRunningChange = { [weak self] in
+            self?.applyRunning()
+            EffectsPadWindow.keepInFront()
+        }
+        effects.onRunningChange = { [weak self] in self?.applyRunning() }
         settings.$allDisplays.dropFirst().receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.rebuildWindows() }.store(in: &cancellables)
         settings.$edgeGlow.dropFirst().receive(on: RunLoop.main)
@@ -174,6 +180,7 @@ final class OverlayController: NSObject {
     /// Barbeat listens while the menu bar visuals or the lights are on (or the Lights window shows a preview).
     private var isListening: Bool {
         settings.enabled || lights.isActive || lights.previewWanted || pulseSettings.enabled || kaleidoscope.running
+            || effects.running
     }
 
     /// The menu bar visuals and the lights have their own switches; audio and the render loop run for either.
@@ -454,12 +461,13 @@ final class OverlayController: NSObject {
         displayLink?.preferredFrameRateRange = range
         if verbose { print("frame rate: \(Int(range.preferred ?? range.maximum)) fps\(resting ? " (resting)" : power.onBattery ? " (on battery)" : "")") }
         kaleidoscope.onBattery = power.onBattery
+        effects.onBattery = power.onBattery
         updateScreenCapture()
     }
 
     /// Slows the loop down after two quiet seconds, and speeds it up the moment something moves.
     private func updateRest(atRest: Bool, now: CFTimeInterval) {
-        let canRest = atRest && !kaleidoscope.running
+        let canRest = atRest && !kaleidoscope.running && !effects.running
         if !canRest {
             restingSince = 0
             if resting {
@@ -563,7 +571,7 @@ final class OverlayController: NSObject {
                 autoLevel: settings.autoLevel,
                 // VU only needs the raw left/right levels; the lights use both mid and left/right.
                 mono: (!stereoStrip && style != .vu) || lights.isActive || lights.previewWanted || pulseSettings.enabled
-                    || kaleidoscope.running || comets || songPage,
+                    || kaleidoscope.running || effects.running || comets || songPage,
                 stereo: (stereoStrip && style != .vu) || settings.edgeGlow || lights.isActive || lights.previewWanted,
                 scope: style == .scope,
                 lowGainDb: Float(settings.lowGain),
@@ -585,7 +593,7 @@ final class OverlayController: NSObject {
         updateVoice(ring: fresh ? ring : nil, sampleRate: sampleRate, dt: dt)
         MenuBarIcon.shared.update(levels: analyzer.mid.levels, playing: fresh && analyzer.rms > 0.0005, now: lastStep)
         let colors = FrameColors.current(settings: settings, display: NSScreen.screens.first?.displayID, time: CACurrentMediaTime())
-        if pulseSettings.enabled || kaleidoscope.running || comets || songPage || lights.wantsTempo {
+        if pulseSettings.enabled || kaleidoscope.running || effects.running || comets || songPage || lights.wantsTempo {
             beatClock.update(levels: analyzer.mid.levels, playing: fresh && analyzer.rms > 0.0005, dt: dt)
             TempoMonitor.shared.update(beatClock, now: lastStep)
         }
@@ -608,6 +616,8 @@ final class OverlayController: NSObject {
         }
         pulse.tick(analyzer: analyzer, sound: fresh ? analyzer.rms : 0, colors: colors, tempo: beatClock, dt: dt)
         kaleidoscope.tick(analyzer: analyzer, sound: fresh ? analyzer.rms : 0, colors: colors, tempo: beatClock, dt: dt)
+        effects.tick(analyzer: analyzer, sound: fresh ? analyzer.rms : 0, colors: colors, tempo: beatClock,
+                     voice: voiceSettings.enabled || voice.demo ? voice.level * voice.presence : 0, dt: dt)
 
         // Skip redraws while nothing is moving, to save energy. Light beams light up even when the music is quiet.
         let beams = settings.screenColors && ScreenColors.shared.beamsShowing

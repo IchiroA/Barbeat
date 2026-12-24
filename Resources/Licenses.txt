@@ -1,0 +1,11 @@
+Barbeat: what's inside, and its licenses
+
+Barbeat's own code is open source under the MIT License (github.com/IchiroA/Barbeat). Two things in the app come from others:
+
+The Club's dance moves (Dances.bin)
+Motion capture from "Dance Party" by MoCap Online, licensed under the Fab Standard License. The dances are NOT covered by
+the MIT License and are not in the public source code. They may only be used as part of Barbeat: please don't extract,
+copy, sell or share them, or use them in anything else.
+
+The Club's people (Bodies.bin)
+Made from MakeHuman's base mesh, clothes and hair (makehumancommunity.org), released as CC0 (public domain).

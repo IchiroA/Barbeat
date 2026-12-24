@@ -9,6 +9,7 @@ import Foundation
 ///     barbeat://screen-colors/on|off|toggle   barbeat://lights/on|off|toggle   barbeat://voice/on|off|toggle
 ///     barbeat://watch/screen   ·   barbeat://watch/camera   (what Screen colors and the kaleidoscope watch)
 ///     barbeat://sleep/30   (minutes)   ·   barbeat://sleep/off
+///     barbeat://effect/club   ·   barbeat://effect/off   (an effect from the Effects Pad)
 ///     barbeat://settings   ·   barbeat://settings/lights
 enum LinkCommands {
     /// Returns false for a link it doesn't understand.
@@ -58,6 +59,14 @@ enum LinkCommands {
                 LightHub.shared.cancelSleep()
             } else if let minutes = Double(argument), minutes > 0, minutes <= 24 * 60 {
                 LightHub.shared.startSleep(minutes: minutes)
+            } else {
+                return false
+            }
+        case "effect":
+            if ["off", "stop"].contains(argument.lowercased()) {
+                EffectsController.shared.stopAll()
+            } else if let kind = EffectKind(rawValue: argument.lowercased()) {
+                EffectsController.shared.play(kind)
             } else {
                 return false
             }

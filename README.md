@@ -61,6 +61,25 @@ colors. Add a glow around the edges of the screen as a soft haze, a neon frame o
 **Beat pulse** locks onto the song's tempo and pulses your screen on every beat: light pouring in from the edges, a
 wash of color, or the display's brightness itself.
 
+## A nightclub on your screen
+
+<a href="https://ichiroa.github.io/Barbeat/#effects"><img src="docs/videos/club.jpg" alt="The Club: a simulated nightclub with a crowd dancing, hands in the air, under fans of laser light and moving beams"></a>
+<sub>Drawn live by Barbeat. <a href="https://ichiroa.github.io/Barbeat/#effects">Watch the clips in the guide.</a></sub>
+
+**New in 2.7: the Effects Pad.** Full-screen effects, one key press each:
+
+- **Club:** up to 480 people dancing to your music, with moving heads, lasers, haze, CO2 jets, stage dancers and a bar.
+  The lights and the crowd follow the breakdowns, build-ups and drops, and you can fire the CO2, lasers and haze or get
+  everyone's hands up yourself.
+- **Liquid:** your screen turns to water, with a ripple on every beat.
+- **Kaleidoscope:** below.
+
+<p align="center">
+  <img src="docs/images/effects-pad.png" width="560" alt="The Effects Pad: pads for Kaleidoscope, Liquid, Club and Stop, hold buttons for CO2, Lasers, Haze and Hands up, and the Club's sliders">
+</p>
+
+The Club has bright, fast-moving light. Flashes are limited to three a second, but leave it off if flashing lights affect you.
+
 ## Your screen, as a kaleidoscope
 
 <img src="docs/images/kaleidoscope-crystal.jpg" alt="The kaleidoscope: a glowing blue and violet star made from the screen">
@@ -127,5 +146,8 @@ it, and a map of the code.
 
 Made by **Ichiro Ashihara** ([@IchiroA](https://github.com/IchiroA)). © 2026 Ichiro Ashihara.
 
-The code is open source under the [MIT License](LICENSE). The name "Barbeat" and the app icon aren't covered by
+The code is open source under the [MIT License](LICENSE). The Club's recorded dances aren't: they're licensed from
+MoCap Online for use inside the app, aren't in this repository, and may not be extracted from the app. Without them,
+Barbeat builds and runs with simpler written moves. The Club's people are made from MakeHuman's CC0 assets. See
+[Licenses.txt](Resources/Licenses.txt). The name "Barbeat" and the app icon aren't covered by
 the license: if you publish your own version, please give it its own name and icon.
