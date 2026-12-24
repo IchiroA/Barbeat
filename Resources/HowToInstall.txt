@@ -24,6 +24,9 @@ Install
 If macOS won't open the app
 Open System Settings > Privacy & Security, scroll down, and click "Open Anyway" next to Barbeat.
 
+Fixed in 2.6.1
+Identify Song finds songs again when your Mac's sound output runs at 44.1 kHz.
+
 New in 2.6
 Light Moments get a range: say every 10 to 20 seconds, picked at random in between. Or set When to
 Automatic, and Barbeat listens for the big changes in a song and plays a Moment to match: a chase that

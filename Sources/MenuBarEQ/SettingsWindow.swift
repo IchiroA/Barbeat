@@ -146,6 +146,10 @@ struct SettingsWindowView: View {
                 }
                 .buttonStyle(.plain)
             }
+            Divider()
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+            guideRow
             Spacer()
             VStack(alignment: .leading, spacing: 4) {
                 #if APP_STORE
@@ -166,6 +170,29 @@ struct SettingsWindowView: View {
         .frame(width: 190)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Color.primary.opacity(0.03))
+    }
+
+    /// Looks like the pages above it, but opens the guide in the browser (hence the arrow).
+    private var guideRow: some View {
+        Link(destination: Credits.helpURL) {
+            HStack(spacing: 8) {
+                Image(systemName: "book")
+                    .frame(width: 18)
+                    .foregroundStyle(Color.accentColor)
+                Text("Guide")
+                Spacer()
+                Image(systemName: "arrow.up.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .foregroundStyle(Color.primary)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("What Barbeat can do, with short videos. Opens in your browser.")
+        .accessibilityHint("Opens in your browser")
     }
 
     @ViewBuilder

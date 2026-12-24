@@ -110,8 +110,8 @@ struct SettingsView: View {
                     .help("Every setting: Screen colors, look, sound, glow, lights, voice and more")
                 Spacer()
                 HStack(spacing: 10) {
-                    Link("Help", destination: Credits.helpURL)
-                        .help("Opens Barbeat's guide in your browser")
+                    Link("Guide", destination: Credits.helpURL)
+                        .help("What Barbeat can do, with short videos. Opens in your browser.")
                     #if APP_STORE
                     Button("♥ Tip Jar") { TipJarWindow.show() }
                         .buttonStyle(.link)

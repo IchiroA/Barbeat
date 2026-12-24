@@ -5,7 +5,16 @@ import AVFoundation
 /// A synthetic stereo music-like signal for testing with `--demo`:
 /// kick in the center, hats to the right, chord to the left, and a sweep that pans side to side.
 final class DemoSignal {
-    let sampleRate: Double = 48_000
+    /// `--demo-mislabel N`: the sound really runs at 44,100 Hz but is called 48,000 for the first N seconds, the way
+    /// Core Audio mislabels taps (see `RateMeter`).
+    private static let mislabelFor: Double? = {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--demo-mislabel"), i + 1 < args.count else { return nil }
+        return Double(args[i + 1])
+    }()
+    private static let realRate: Double = mislabelFor == nil ? 48_000 : 44_100
+    private(set) var sampleRate: Double = 48_000
+    private var rendered: Double = 0
     private var time: Double = 0
     private var sweepPhase: Double = 0
     private var noise: UInt32 = 0x1234_5678
@@ -33,9 +42,9 @@ final class DemoSignal {
             file.framePosition = min(file.length, AVAudioFramePosition(start * source.sampleRate))
             let frames = AVAudioFrameCount(min(60 * source.sampleRate, Double(file.length - file.framePosition)))
             guard frames > 0, let input = AVAudioPCMBuffer(pcmFormat: source, frameCapacity: frames),
-                  let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2),
+                  let format = AVAudioFormat(standardFormatWithSampleRate: realRate, channels: 2),
                   let converter = AVAudioConverter(from: source, to: format),
-                  let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(Double(frames) * 48_000 / source.sampleRate) + 4096)
+                  let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(Double(frames) * realRate / source.sampleRate) + 4096)
             else { return nil }
             try file.read(into: input, frameCount: frames)
             var fed = false
@@ -48,7 +57,7 @@ final class DemoSignal {
             }
             guard error == nil, let channels = output.floatChannelData, output.frameLength > 0 else { return nil }
             let count = Int(output.frameLength)
-            print("demo: playing \(args[i + 1]) from \(start) s (\(count / 48_000) s, looping)")
+            print("demo: playing \(args[i + 1]) from \(start) s (\(count / Int(realRate)) s, looping)")
             return (Array(UnsafeBufferPointer(start: channels[0], count: count)), Array(UnsafeBufferPointer(start: channels[1], count: count)))
         } catch {
             print("demo: can't play \(args[i + 1]): \(error.localizedDescription)")
@@ -57,7 +66,12 @@ final class DemoSignal {
     }
 
     func render(seconds: Double, into ring: SampleRingBuffer) {
-        let count = min(left.count, Int(seconds * sampleRate))
+        rendered += seconds
+        if let wrong = Self.mislabelFor, rendered >= wrong, sampleRate != Self.realRate {
+            sampleRate = Self.realRate
+            SongIdentifier.shared.rateChanged()
+        }
+        let count = min(left.count, Int(seconds * Self.realRate))
         guard count > 0 else { return }
         if let file {
             for i in 0..<count {
@@ -73,7 +87,7 @@ final class DemoSignal {
             return
         }
         for i in 0..<count {
-            let t = time + Double(i) / sampleRate
+            let t = time + Double(i) / Self.realRate
 
             let beat = t.truncatingRemainder(dividingBy: 0.5)
             let kick = sin(2 * .pi * (48 + 90 * exp(-beat * 35)) * beat) * exp(-beat * 9) * 0.7
@@ -84,7 +98,7 @@ final class DemoSignal {
             let hat = white * exp(-hatTime * 45) * 0.12
 
             let sweepFreq = 150 * pow(2, 6.5 * (0.5 + 0.5 * sin(t * 0.5)))
-            sweepPhase += 2 * .pi * sweepFreq / sampleRate
+            sweepPhase += 2 * .pi * sweepFreq / Self.realRate
             let sweep = sin(sweepPhase) * 0.08
             let pan = 0.5 + 0.5 * sin(t * 0.9) // 0 = left, 1 = right
 
@@ -95,7 +109,7 @@ final class DemoSignal {
             left[i] = Float((kick + hat * 0.3 + sweep * (1 - pan) + chord) * gain)
             right[i] = Float((kick + hat + sweep * pan + chord * 0.3) * gain)
         }
-        time += Double(count) / sampleRate
+        time += Double(count) / Self.realRate
         left.withUnsafeBufferPointer { l in
             right.withUnsafeBufferPointer { r in
                 ring.write(left: l.baseAddress!, right: r.baseAddress!, count: count)

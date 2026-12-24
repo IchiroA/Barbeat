@@ -83,6 +83,8 @@ Barbeat plays Philips Hue lights and WLED or Art-Net strips in the same colors a
 exactly as they were when the music stops. Occasional **Moments** send a chase, ripple or rainbow across the room,
 and a dim **Quiet glow** keeps soft passages calm.
 
+**Fixed in 2.6.1:** Identify Song finds songs again when your Mac's sound output runs at 44.1 kHz.
+
 **New in 2.6:** Moments come every 10 to 20 seconds, or any range you pick, or **Automatic**: Barbeat hears
 build-ups, drops, breakdowns and tempo changes and plays a Moment to match.
 
