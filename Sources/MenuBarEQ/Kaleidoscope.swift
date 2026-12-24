@@ -896,7 +896,7 @@ private final class KaleidoscopeWindow: NSPanel {
 }
 
 /// Receives the screen's frames on its own queue and keeps the newest.
-private final class KaleidoscopeCapture: NSObject, SCStreamOutput, SCStreamDelegate {
+final class KaleidoscopeCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private var stream: SCStream?
     private let queue = DispatchQueue(label: "com.ia.Barbeat.kaleidoscope", qos: .userInteractive)
     private let lock = NSLock()
@@ -911,7 +911,9 @@ private final class KaleidoscopeCapture: NSObject, SCStreamOutput, SCStreamDeleg
     /// Captures `display` without `window` (the kaleidoscope itself) and without the top `topBand` points (the menu
     /// bar, or the band where it would be), at half the screen's pixels.
     /// The window only shows up in macOS's list a moment after it opens, so this asks a few times.
-    func start(display: CGDirectDisplayID, without window: CGWindowID, topBand: CGFloat, frameRate: Int, attempt: Int = 0) {
+    /// `alsoWithout`: more windows to leave out, if they're open (the Effects Pad).
+    func start(display: CGDirectDisplayID, without window: CGWindowID, alsoWithout: [CGWindowID] = [], topBand: CGFloat,
+               frameRate: Int, attempt: Int = 0) {
         SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { [weak self] content, error in
             DispatchQueue.main.async {
                 guard let self else { return }
@@ -923,14 +925,14 @@ private final class KaleidoscopeCapture: NSObject, SCStreamOutput, SCStreamDeleg
                 let mine = content.windows.first(where: { $0.windowID == window })
                 if mine == nil, attempt < 5 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        self.start(display: display, without: window, topBand: topBand, frameRate: frameRate,
+                        self.start(display: display, without: window, alsoWithout: alsoWithout, topBand: topBand, frameRate: frameRate,
                                    attempt: attempt + 1)
                     }
                     return
                 }
                 let filter: SCContentFilter
                 if let mine {
-                    filter = SCContentFilter(display: scDisplay, excludingWindows: [mine])
+                    filter = SCContentFilter(display: scDisplay, excludingWindows: [mine] + content.windows.filter { alsoWithout.contains($0.windowID) })
                     if CommandLine.arguments.contains("--verbose") { print("kaleidoscope: capturing everything but itself") }
                 } else {
                     if CommandLine.arguments.contains("--verbose") { print("kaleidoscope: capturing everything but Barbeat") }
@@ -1245,7 +1247,8 @@ final class KaleidoscopeController: ObservableObject {
             self.captureBroke(error)
         }
         self.capture = capture
-        capture.start(display: displayID, without: CGWindowID(window.windowNumber), topBand: topBand,
+        capture.start(display: displayID, without: CGWindowID(window.windowNumber),
+                      alsoWithout: EffectsPadWindow.windowID.map { [$0] } ?? [], topBand: topBand,
                       frameRate: onBattery ? 30 : 60)
     }
 
@@ -1578,6 +1581,8 @@ final class KaleidoscopeController: ObservableObject {
         switch event.charactersIgnoringModifiers?.lowercased() {
         case "r": straighten()
         case "f": toggleShape()
+        // H and the number keys are the Effects Pad's.
+        case let key? where key == "h" || Int(key) != nil: return EffectsController.shared.handleKey(event)
         default: return false
         }
         return true

@@ -99,7 +99,7 @@ struct SettingsView: View {
             LightsRow(settings: .shared, hub: .shared)
             VoiceRow(settings: .shared)
             PulseRow(settings: .shared)
-            KaleidoscopeRow(controller: .shared, settings: .shared)
+            EffectsRow(effects: .shared, kaleidoscope: .shared)
             SongRow(identifier: .shared)
 
             Divider()

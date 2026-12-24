@@ -194,6 +194,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { NSApp.terminate(nil) }
             }
         }
+        // `--effectspad-snapshot out.png [effect]`: draws the Effects Pad offscreen (as if `effect` was picked), then quits.
+        if let i = args.firstIndex(of: "--effectspad-snapshot"), i + 1 < args.count {
+            let path = args[i + 1]
+            if i + 2 < args.count, let kind = EffectKind(rawValue: args[i + 2]) { EffectsSettings.shared.picked = kind }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                PanelSnapshot.save(EffectsPadView(effects: .shared, kaleidoscope: .shared, settings: .shared), width: EffectsPadView.width, to: path)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { NSApp.terminate(nil) }
+            }
+        }
+        // `--effect-start club`: starts that effect a second after launch (to test it; Esc or a click stops it).
+        if let i = args.firstIndex(of: "--effect-start"), i + 1 < args.count, let kind = EffectKind(rawValue: args[i + 1]) {
+            if !kind.usesScreen || CGPreflightScreenCaptureAccess() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { EffectsController.shared.play(kind) }
+            } else {
+                print("effects: no Screen Recording permission for this copy, not starting")
+            }
+        }
         // `--lightpad-demo`: presses the Light Pad's pads on a fixed script (with --lights-log, for testing).
         if args.contains("--lightpad-demo") {
             let hub = LightHub.shared

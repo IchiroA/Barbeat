@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Barbeat – Music visualizer for your Mac's menu bar</title>
-  <meta name="description" content="Barbeat is a free music visualizer for macOS. It turns your Mac's menu bar and screen edges into a light show that moves with your music, takes its colors from what's on screen, follows the singer, pulses the whole screen on the beat, turns it into a kaleidoscope you can spin in 3D, names the song that's playing, and can drive Philips Hue and WLED lights.">
+  <meta name="description" content="Barbeat is a free music visualizer for macOS. It turns your Mac's menu bar and screen edges into a light show that moves with your music, takes its colors from what's on screen, follows the singer, pulses the whole screen on the beat, turns it into a kaleidoscope or a nightclub full of dancers, names the song that's playing, and can drive Philips Hue and WLED lights.">
   <link rel="canonical" href="https://ichiroa.github.io/Barbeat/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://ichiroa.github.io/Barbeat/">
@@ -43,7 +43,7 @@
     <nav aria-label="Sections">
       <a href="#screen-colors">Screen colors</a>
       <a class="optional" href="#pulse">Beat pulse</a>
-      <a class="optional" href="#kaleidoscope">Kaleidoscope</a>
+      <a href="#effects">Effects Pad</a>
       <a class="optional" href="#song">Identify Song</a>
       <a class="optional" href="#start">Quick start</a>
       <a class="optional" href="#styles">Styles</a>
@@ -67,7 +67,7 @@
       <a class="button primary" href="https://github.com/IchiroA/Barbeat/releases/latest">Download for Mac</a>
       <a class="button" href="https://github.com/IchiroA/Barbeat">View on GitHub</a>
     </div>
-    <p class="fine"><strong>Fixed in 2.6.1:</strong> <a href="#song">Identify Song</a> finds songs again when your Mac's sound output runs at 44.1 kHz. <strong>New in 2.6:</strong> Light <a href="#lights">Moments</a> can come every 10 to 20 seconds, or any range you like, and an <strong>Automatic</strong> setting listens for build-ups, drops, breakdowns and tempo changes and picks a Moment to match. <strong>New in 2.5:</strong> The <a href="#lights">Light Pad</a> lets you fire chases, ripples, rainbows, flashes and blackouts on your lights by hand, with the number keys. Lights also get occasional <strong>Moments</strong> and a dim, steady <strong>Quiet glow</strong> for soft passages. The <a href="#kaleidoscope">kaleidoscope</a> can stamp your own picture into every wedge, and <strong>?</strong> opens its sliders right over the show. <strong>New in 2.4:</strong> The <a href="#song">song page</a> runs Barbeat itself along the bottom, in the cover's colors, with the cover drifting behind, and turns into a screen saver when you leave it alone.</p>
+    <p class="fine"><strong>New in 2.7:</strong> The <a href="#effects">Effects Pad</a> puts full-screen effects a key press away: the kaleidoscope, <strong>Liquid</strong>, and <strong>Club</strong>, a nightclub with up to 480 people, moving lights and lasers that follow your music. <strong>Fixed in 2.6.1:</strong> <a href="#song">Identify Song</a> finds songs again when your Mac's sound output runs at 44.1 kHz. <strong>New in 2.6:</strong> Light <a href="#lights">Moments</a> can come every 10 to 20 seconds, or any range you like, and an <strong>Automatic</strong> setting listens for build-ups, drops, breakdowns and tempo changes and picks a Moment to match. <strong>New in 2.5:</strong> The <a href="#lights">Light Pad</a> lets you fire chases, ripples, rainbows, flashes and blackouts on your lights by hand, with the number keys. Lights also get occasional <strong>Moments</strong> and a dim, steady <strong>Quiet glow</strong> for soft passages. The <a href="#kaleidoscope">kaleidoscope</a> can stamp your own picture into every wedge, and <strong>?</strong> opens its sliders right over the show. <strong>New in 2.4:</strong> The <a href="#song">song page</a> runs Barbeat itself along the bottom, in the cover's colors, with the cover drifting behind, and turns into a screen saver when you leave it alone.</p>
     <p class="fine">Free and open source · Apple Silicon (M1 or newer) · macOS 14.2 or later · Signed and notarized by Apple</p>
     <figure id="video">
       <div class="shot glow"><video src="videos/promo.mp4" poster="videos/promo.jpg" width="1600" height="900" playsinline controls preload="none" aria-label="Barbeat in 31 seconds, with music: bars and comets of light start on a Mac desktop when the music drops, the menu bar changes style, a stage show colors the glow, a room's lights join in, and the screen turns into a kaleidoscope and a 3D tube."></video></div>
@@ -189,16 +189,76 @@
     </div>
   </section>
 
+  <section id="effects">
+    <div class="wrap">
+      <div class="feature-head">
+        <span class="eyebrow gradient-text">Effects Pad · new in 2.7</span>
+        <h2>A nightclub on your screen.</h2>
+        <p class="lead">Click <strong>Open</strong> next to Effects Pad in the panel and press <strong>3</strong>. A whole club fills your screen: up to 480 people dancing to your music, a DJ, moving heads, lasers, haze, an LED wall and CO2 jets. The lights and the crowd follow the song, so they hold back in a breakdown, build with the build-up and go off on the drop.</p>
+      </div>
+      <figure style="margin-top: 28px;">
+        <div class="shot glow"><video class="loop" src="videos/club.mp4" poster="videos/club.jpg" width="1600" height="900" muted loop playsinline controls preload="none" aria-label="Silent clip: a simulated nightclub. One white light on the DJ and violet haze in a breakdown, then red, green and blue laser fans, sweeping beams and a crowd with hands in the air when the drop comes."></video></div>
+        <figcaption>The Club, from a breakdown through the drop. Everything here is drawn live by Barbeat; the clip is silent.</figcaption>
+      </figure>
+      <div class="prose" style="margin-top: 22px;">
+        <p class="muted">The Effects Pad is a small window with a pad for each full-screen effect. Click one or press its number, and press another to fade across.</p>
+        <dl>
+          <dt>1 · Kaleidoscope</dt>
+          <dd>Your screen as a <a href="#kaleidoscope">kaleidoscope</a>, flat or as a 3D tube.</dd>
+          <dt>2 · Liquid</dt>
+          <dd>Your screen turns to water. Every beat drops a ripple in it, and the picture bends and flows with the bass.</dd>
+          <dt>3 · Club</dt>
+          <dd>The simulated nightclub. It doesn't use your screen's picture, so it needs no Screen Recording permission.</dd>
+          <dt>Keys</dt>
+          <dd><strong>1</strong> to <strong>3</strong> switch effects, <strong>C</strong> goes to the Club's next camera, <strong>H</strong> hides the pad, and <strong>Esc</strong>, <strong>0</strong> or a click on the effect stops it.</dd>
+        </dl>
+      </div>
+      <figure style="margin-top: 28px;">
+        <div class="shot"><video class="loop" src="videos/liquid.mp4" poster="videos/liquid.jpg" width="1600" height="900" muted loop playsinline controls preload="none" aria-label="Silent clip: a drawing of a singer under three spotlights turns liquid. The beams and the singer ripple, bend and settle with the music."></video></div>
+        <figcaption>Liquid, over a drawing of a stage.</figcaption>
+      </figure>
+
+      <h3>Run the show yourself</h3>
+      <p class="prose muted">The Club runs itself, but the pad has buttons that work for as long as you hold them: <strong>CO2</strong>, <strong>Lasers</strong>, <strong>Haze</strong> and <strong>Hands up</strong>, which gets the crowd's arms in the air.</p>
+      <figure style="margin-top: 18px;">
+        <img src="images/effects-pad.png" alt="The Effects Pad: pads for Kaleidoscope, Liquid, Club and Stop; hold buttons for CO2, Lasers, Haze and Hands up; sliders for Crowd, Haze, Lasers, CO2 jets and Camera cuts; Stage dancers set to Big moments; Camera set to Auto" width="1020" height="784" loading="lazy" style="max-width: 620px; margin: 0 auto;">
+        <figcaption>The Effects Pad with the Club picked.</figcaption>
+      </figure>
+      <div class="prose" style="margin-top: 22px;">
+        <dl>
+          <dt>Crowd</dt>
+          <dd>From a few people to 480. If an older or smaller Mac can't keep it smooth, turn this down first.</dd>
+          <dt>Haze, Lasers, CO2 jets</dt>
+          <dd><strong>Lasers</strong> is the share of the time they're on; what they draw follows the sound, with wide fans for heavy bass, rolling waves for a lead and slow sheets of light for vocals (turn on <a href="#voice">Voice</a> so Barbeat can hear the singer). The <strong>CO2 jets</strong> wait for a drop the song has built up to.</dd>
+          <dt>Stage dancers</dt>
+          <dd>Four dancers who rise through the stage on lit podiums: off, only for the <strong>Big moments</strong>, or <strong>All night</strong>.</dd>
+          <dt>Camera and Camera cuts</dt>
+          <dd><strong>Auto</strong> cuts between the cameras with the music. Or stay with one: Dance floor, Balcony, DJ, Close up, Crane, Stage dancers, Bar or By the wall.</dd>
+        </dl>
+      </div>
+      <figure style="margin-top: 28px;">
+        <div class="shot"><video class="loop" src="videos/club-night.mp4" poster="videos/club-night.jpg" width="1600" height="900" muted loop playsinline controls preload="none" aria-label="Silent clip of the simulated nightclub: a bar with a pink neon sign, people sitting against a wall under an exit sign, dancers rising through the stage on podiums, a couple embracing in the crowd, and the whole room with its hands up."></video></div>
+        <figcaption>The rest of the night: the bar, the ones who had a few too many, the stage dancers, and Hands up.</figcaption>
+      </figure>
+      <div class="facts">
+        <div class="fact"><strong>Flashes are limited</strong><span>Strobes and flashes stay at three a second or fewer. With Reduce motion on in macOS, strobes stay off.</span></div>
+        <div class="fact"><strong>Nothing is recorded</strong><span>The Club only listens to the music. Liquid's frames go straight to the graphics chip and are thrown away.</span></div>
+        <div class="fact"><strong>A show mode</strong><span>It works the graphics chip harder than the bars do, so plug in for a long night. It never starts by itself.</span></div>
+      </div>
+      <p class="note"><strong>Photosensitivity:</strong> the Club has bright, fast-moving light. If flashing lights affect you, leave it off.</p>
+    </div>
+  </section>
+
   <section id="kaleidoscope">
     <div class="wrap">
       <div class="feature-head">
         <span class="eyebrow gradient-text">Kaleidoscope · in 3D since 2.3</span>
         <h2>Your screen, as a kaleidoscope.</h2>
-        <p class="lead">Click <strong>Start</strong> next to Kaleidoscope in the panel and whatever is on your screen, a concert, a music video, your desktop, becomes a kaleidoscope that turns with the tempo and zooms on every beat. It covers the whole screen, menu bar included (point at the top of the screen to bring the menu bar back), and Barbeat's edge glow spins in it too. Drag it to turn it into a 3D tube, scroll or pinch to zoom, and click or press Esc to stop.</p>
+        <p class="lead">Open the <a href="#effects">Effects Pad</a> from the panel, press <strong>1</strong>, and whatever is on your screen, a concert, a music video, your desktop, becomes a kaleidoscope that turns with the tempo and zooms on every beat. It covers the whole screen, menu bar included (point at the top of the screen to bring the menu bar back), and Barbeat's edge glow spins in it too. Drag it to turn it into a 3D tube, scroll or pinch to zoom, and click or press Esc to stop.</p>
       </div>
       <figure style="margin-top: 28px;">
         <div class="shot"><video class="loop" src="videos/kaleidoscope.mp4" poster="videos/kaleidoscope.jpg" width="1600" height="900" muted loop playsinline controls preload="none" aria-label="Silent clip: Start is clicked in the panel and the screen becomes a kaleidoscope. The mirrors go from 8 to 12, the Twist slider winds it into a spiral, and a drag turns it into a 3D tube."></video></div>
-        <figcaption>Press Start, pick your mirrors, give it a twist, then drag it into 3D.</figcaption>
+        <figcaption>Pick your mirrors, give it a twist, then drag it into 3D. (Recorded in 2.6; it now starts from the Effects Pad.)</figcaption>
       </figure>
       <div class="trio">
         <figure>
@@ -301,7 +361,7 @@
       <h3 id="requirements">What it needs</h3>
       <div class="facts">
         <div class="fact"><strong>A Mac with Apple Silicon</strong><span>M1 or newer, on macOS 14.2 Sonoma or later (Barbeat listens through Core Audio process taps, which arrived in 14.2). Developed and tested on an M2 Max; nothing in it needs more than an M1. Intel Macs aren't supported.</span></div>
-        <div class="fact"><strong>Permissions, asked when first used</strong><span>System audio recording to listen; Screen Recording for Screen colors and the kaleidoscope on the screen; Microphone for an audio input; Camera for a camera or capture device; Local Network for lights. Identify Song needs an internet connection, and no permission.</span></div>
+        <div class="fact"><strong>Permissions, asked when first used</strong><span>System audio recording to listen; Screen Recording for Screen colors, the kaleidoscope and Liquid; Microphone for an audio input; Camera for a camera or capture device; Local Network for lights. Identify Song needs an internet connection, and no permission.</span></div>
         <div class="fact"><strong>Any camera macOS sees (optional)</strong><span>Webcams and HDMI capture devices that need no driver (UVC), such as an Elgato Cam Link or the common USB capture sticks; virtual cameras; or an iPhone XR or later with iOS 16 as a Continuity Camera.</span></div>
         <div class="fact"><strong>Lights (optional)</strong><span>A Philips Hue Bridge (the square v2 model) with an Entertainment area made in the Hue app, and WLED or other Art-Net devices on the same network.</span></div>
       </div>
@@ -332,9 +392,9 @@
     <div class="wrap">
       <span class="eyebrow gradient-text">Settings</span>
       <h2>The panel and Settings</h2>
-      <p class="lead">Click the four-bar icon in the menu bar for quick controls: the on/off switch, Screen colors, scenes, style, colors, brightness, Lights, Voice, Beat pulse, the Kaleidoscope and Identify Song. <strong>Settings…</strong> opens a window with everything else, one page per topic.</p>
+      <p class="lead">Click the four-bar icon in the menu bar for quick controls: the on/off switch, Screen colors, scenes, style, colors, brightness, Lights, Voice, Beat pulse, the <a href="#effects">Effects Pad</a> and Identify Song. <strong>Settings…</strong> opens a window with everything else, one page per topic.</p>
       <div class="settings">
-        <div class="panel"><img src="images/panel.png" alt="The Barbeat panel: the on/off switch, the Screen colors card with the colors it sees, a Scenes button, ten styles, Brightness, then rows for Lights, Voice, Beat pulse, Kaleidoscope (with a Start button) and Identify Song (with the Now Playing pin and an Identify button), Settings, Help, Support and Quit, and who made it" width="640" height="1720" loading="lazy"></div>
+        <div class="panel"><img src="images/panel.png" alt="The Barbeat panel: the on/off switch, the Screen colors card with the colors it sees, a Scenes button, ten styles, Brightness, then rows for Lights, Voice, Beat pulse, Effects Pad (with an Open button) and Identify Song (with the Now Playing pin and an Identify button), Settings, Help, Support and Quit, and who made it" width="640" height="1742" loading="lazy"></div>
         <div>
           <p class="group-title">Screen colors</p>
           <dl>
@@ -534,6 +594,8 @@
         <dd>Have Screen colors and the kaleidoscope watch the camera or capture device you chose, or the screen.</dd>
         <dt><code>barbeat://sleep/30</code> · <code>barbeat://sleep/off</code></dt>
         <dd>Start the lights' sleep timer (minutes), or cancel it.</dd>
+        <dt><code>barbeat://effect/club</code> · <code>barbeat://effect/off</code></dt>
+        <dd>Start a full-screen effect (kaleidoscope, liquid or club), or stop it.</dd>
         <dt><code>barbeat://settings/lights</code></dt>
         <dd>Open Settings at a page: screen, scenes, look, sound, glow, lights, voice, pulse, kaleidoscope or general.</dd>
       </dl>
@@ -573,8 +635,16 @@
         <div><p>Barbeat needs a few seconds of music to lock onto the tempo; until then it follows the bass hits. The Beat pulse page shows the tempo it hears. Music without a steady beat keeps following the bass hits. Tell us about a song it gets wrong by <a href="https://github.com/IchiroA/Barbeat/issues">opening an issue</a>.</p></div>
       </details>
       <details>
+        <summary>The Club stutters</summary>
+        <div><p>Turn <strong>Crowd</strong> down on the Effects Pad first, then <strong>Haze</strong>. A big screen and a small graphics chip make it work hardest.</p></div>
+      </details>
+      <details>
+        <summary>Liquid doesn't start</summary>
+        <div><p>Liquid bends your screen's picture, so it needs Screen Recording: allow Barbeat under Privacy &amp; Security › Screen &amp; System Audio Recording, then try again. The Club doesn't need it.</p></div>
+      </details>
+      <details>
         <summary>How do I stop the kaleidoscope?</summary>
-        <div><p>Click anywhere on it without dragging, press Esc, or click <strong>Stop</strong> next to Kaleidoscope in the panel. Dragging turns it in 3D instead; press F to go back to flat. If it doesn't start, allow Barbeat under Privacy &amp; Security › Screen &amp; System Audio Recording (the screen recording list), then try again.</p></div>
+        <div><p>Click anywhere on it without dragging, press Esc, or click <strong>Stop</strong> on the Effects Pad. Dragging turns it in 3D instead; press F to go back to flat. If it doesn't start, allow Barbeat under Privacy &amp; Security › Screen &amp; System Audio Recording (the screen recording list), then try again.</p></div>
       </details>
       <details>
         <summary>Identify Song says No match</summary>
@@ -602,7 +672,7 @@
       </details>
       <details>
         <summary>Does it use much battery?</summary>
-        <div><p>The drawing runs on the graphics chip. On battery Barbeat draws at 30 frames a second instead of 60, and it stops drawing whenever it's silent. To save more, turn off Screen edge glow or Follow light beams, or flip the switch at the top of the panel. The Beat pulse costs almost nothing; the Kaleidoscope uses about 5% of one processor core while it runs.</p></div>
+        <div><p>The drawing runs on the graphics chip. On battery Barbeat draws at 30 frames a second instead of 60, and it stops drawing whenever it's silent. To save more, turn off Screen edge glow or Follow light beams, or flip the switch at the top of the panel. The Beat pulse costs almost nothing; the Kaleidoscope uses about 5% of one processor core while it runs. The Club works the graphics chip hardest; turn its Crowd down to lighten it.</p></div>
       </details>
       <details>
         <summary>My Bluetooth headset sounds worse</summary>

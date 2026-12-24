@@ -418,6 +418,63 @@ or under 3 flashes a second. The tuning constants are at the top of `Sources/Men
 | `EdgeGlow.swift` | The edge glow's looks, colors and the comets' beat-locked motion |
 | `Kaleidoscope.swift` | The kaleidoscope show: its window, Metal shader, flat and 3D tube, drag and keys |
 | `KaleidoscopeControls.swift` | The kaleidoscope's picture stamp (load, store, texture) and its ? panel of sliders |
+| `Effects/` | The Effects Pad and its full-screen effects, Liquid and the Club (see [Effects Pad](#effects-pad)) |
 | `SongIdentifier.swift` | Identify Song: ShazamKit lookups from the tap's samples, the song's details, the panel row |
 | `SongPage.swift` | The full-screen song page and Now Playing: window, cover and its colors, live tiles, history, snapshots |
 | `Lyrics.swift` | Lyrics from LRCLIB for the song page (GitHub build only) |
+
+## Effects Pad
+
+Full-screen effects live in `Sources/MenuBarEQ/Effects/`. The menu bar panel's Effects Pad row opens the pad.
+
+- `EffectMusic.swift`: `MusicDirector` turns the analyzer, the beat clock and the music changes into one `MusicFrame` per frame (beat, bass/mids/highs, energy, build-up tension, section, and a flash limited to three a second). Effects only see that.
+- `EffectStage.swift`: `StageEffect` is what an effect implements. The stage draws up to two (for crossfades), adds the glow and fades. `EffectKind.swift` lists the effects with their sliders; to add one, write a `StageEffect` and give it a case there.
+- `EffectsController.swift`: the window, screen capture (shared code with the kaleidoscope), crossfades and keys. `EffectsPad.swift`: the pad and the panel row. The kaleidoscope still runs by itself; the two fade into each other.
+- `Liquid.swift`: bends the screen's picture. Needs Screen Recording.
+- `Club.swift` (drawing), `ClubCrowd.swift` (who the dancers are and what they decide), `ClubMoves.swift` (moves, `DanceClip` for recorded ones, and the skeleton), `ClubLights.swift`, `ClubCameras.swift`, `ClubShaders.swift`. Needs no permission.
+
+The club's rig (`ClubLights`): 12 heads on the trusses and 12 on the columns, which take turns leading and only run together in build-ups and drops, plus 10 on the stage floor for drops and build-ups (`FloorLook`) and one white backlight on the DJ for breakdowns. The LED wall switches between the spectrum and moving shapes (`WallLook`). Each four-bar phrase picks its looks, its colors (often one color for the whole room, or one plus white columns) and whether lasers are on. The `lasers` slider is the share of the time they're on. What they draw follows the sound (`LaserLook`): bass, highs, lead, voice or breakdown, build-up, a fast full beat. The lead, voice and sweep looks are solid sheets (`ClubSheetPoint`), the others are beams. Strobes only run in the first four bars of a drop and at the top of a build-up, off `MusicFrame.flash`, so never more than three times a second, and not at all with Reduce Motion. CO2 waits for a drop that follows a build-up or breakdown, then rests; the `co2` slider sets how long. The pad's CO2, Lasers, Haze and Hands up buttons (`ClubHold`) fire them by hand while pressed.
+
+Settings: `effects.picked`, `effects.<effect>.<slider>` (0 to 1), `effects.club.camera`, `effects.club.stage`. Links: `barbeat://effect/club`, `barbeat://effect/off`.
+
+Tests: `scripts/render-effects/run.sh club song.mp3 60 20 out.mp4` renders an effect to a song offscreen and prints frame times, the sections heard and the most flashes in any second. `--effectspad-snapshot out.png [effect]` draws the pad; `--effect-start club` starts an effect at launch.
+
+### The Club's recorded dances
+
+The dancers play motion capture (`DanceClip`) by the beat, each at their own place in it, some mirrored. The recordings are
+MoCap Online's "Dance Party" pack, bought on Fab under the Fab Standard License: they may ship inside the app, but not as files
+of their own, so `Licensed/` stays out of the public code. `Resources/Licenses.txt` says so inside the app. Without `Licensed/Dances.bin` everything
+builds and runs, and people dance the written moves in `DanceMove`.
+
+To make `Dances.bin` from your own copy of the pack (FBX, 120 BPM):
+
+    /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup -P scripts/dances/read_fbx.py -- joints *.fbx
+    python3 scripts/dances/pack.py joints Licensed/Dances.bin
+
+`scripts/build.sh` puts it in the app. The App Store project doesn't yet. To look at one dancer: `scripts/render-effects/run.sh
+club song start seconds out.mp4 --solo 10` (`--solo -1`: the written moves; `--no-dances`: everyone does those).
+
+### The Club's extras
+
+`ClubCast.swift` holds everyone who isn't in the crowd (`ClubRole`): four podium dancers, four couples, two bartenders, five bar guests and up to six people sitting by the wall. They come after the 480 in `ClubCrowd.people`; `present` lists who is here this frame.
+
+- **Podiums** rise through the stage. `StageDancers` is off, big moments (build-up, drop and 25 s after) or all night. The inner two dance as a mirrored pair, and so do the outer two. Each has a follow spot.
+- **By the wall:** who sits there only changes on a camera cut, and gets likelier over the first half hour.
+- **Bar and wall cameras** are on Auto too, at most once every 50 s and never in a build-up or drop.
+- **Hands up** (`ClubHold.hands`) raises everyone's arms except the DJ, bartenders, bar guests in the middle of something and couples who are kissing.
+
+In `render-effects`: `--stage off|big|always`, `--late` (everyone by the wall), `--seed N` and `--look x,y,z,x,y,z` (camera, then target).
+
+### The Club's people
+
+`Resources/Bodies.bin` (2.6 MB) holds 12 dressed bodies and 10 hairstyles at three levels of detail. They're made from MakeHuman's
+CC0 assets (base mesh, targets, `makehuman_system_assets_cc0.zip`), so unlike the dances they may be published. To rebuild:
+
+    python3 scripts/bodies/dress.py base_folder assets_folder parts_folder
+    Blender -b --factory-startup -P scripts/bodies/reduce.py -- parts_folder Resources/Bodies.bin preview.png
+
+- `base_folder`: `base.obj`, `rig.game_engine.json`, `weights.game_engine.json` and the young-adult macro targets, flat, from MPFB's data.
+  Only its CC0 data is used, none of its GPL code. `assets_folder`: the unpacked asset zip.
+- `ClubBodies` loads the file and bends each body with 21 bones from the dancer's `Skeleton`. `Club.fillPeople` picks the level of detail
+  by distance and draws everyone with the same clothes at once. Without the file, the Club doesn't start.
+- To look at one person: `./scripts/render-effects/run.sh club song 163 9 out.mp4 --size 720x900 --person 4 --solo 5`.

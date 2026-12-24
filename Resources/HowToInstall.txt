@@ -24,6 +24,13 @@ Install
 If macOS won't open the app
 Open System Settings > Privacy & Security, scroll down, and click "Open Anyway" next to Barbeat.
 
+New in 2.7
+The Effects Pad: full-screen effects that move with the music. Open it from the panel, then press 1 for the
+kaleidoscope, 2 for Liquid (your screen turns to water) or 3 for Club, a nightclub with up to 480 people,
+moving lights, lasers and CO2 jets that follow the song. Hold CO2, Lasers, Haze or Hands up to run the show
+yourself. Esc stops it. The Club has bright, fast-moving light: leave it off if flashing lights affect you.
+The Club's recorded dances are licensed for use inside Barbeat only and may not be extracted from it.
+
 Fixed in 2.6.1
 Identify Song finds songs again when your Mac's sound output runs at 44.1 kHz.
 
