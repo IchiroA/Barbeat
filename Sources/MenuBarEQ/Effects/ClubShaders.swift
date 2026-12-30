@@ -55,8 +55,16 @@ enum ClubShaders {
                 float y = (0.10 + 0.24 * bands[10 + i * 5]) * sin(at.x * (2.2 + i * 0.7) + s.beat * turn / 16 * (i == 1 ? -1 : 1) + i * 2.1);
                 bar += exp(-pow((at.y - y) * 16, 2.0)) * 0.6;
             }
+        } else if (kind == 5) {   // something is watching: a slit-eyed stare that wanders, and blinks
+            float open = 1 - 0.95 * exp(-pow((fract(s.time / 4.3) - 0.5) * 60, 2.0));
+            float lid = (0.40 - 0.24 * at.x * at.x) * open;
+            float2 look = float2(0.34 * sin(s.time * 0.7) * smoothstep(-0.3, 0.3, sin(s.time * 0.31)), 0.03 * sin(s.time * 1.1));
+            float r = length(at - look), slit = abs(at.x - look.x) + abs(at.y - look.y) * 0.16;
+            float iris = smoothstep(0.33, 0.30, r) * (0.45 + 0.55 * (0.5 + 0.5 * cos(atan2(at.y - look.y, at.x - look.x) * 23)));
+            bar = max(iris * smoothstep(0.045, 0.075, slit), 0.16 * smoothstep(0.30, 0.34, r)) * smoothstep(0.02, -0.02, abs(at.y) - lid);
+            bar = max(bar, smoothstep(0.035, 0.0, abs(abs(at.y) - lid)) * step(0, lid)) * 1.4;
         }
-        float ring = exp(-pow((d - fract(s.beat / 2) * 1.9) * 7, 2.0)) * (1 - fract(s.beat / 2)) * s.energy;
+        float ring = kind == 5 ? 0 : exp(-pow((d - fract(s.beat / 2) * 1.9) * 7, 2.0)) * (1 - fract(s.beat / 2)) * s.energy;
         float3 c = mix(s.colorA.rgb, s.colorB.rgb, saturate(mirror * 0.8 + row * 0.3));
         return (c * bar * (0.35 + 0.55 * s.energy) + s.colorB.rgb * ring * 0.8 + c * 0.03) * led * (0.1 + 0.9 * s.presence);
     }
@@ -286,6 +294,29 @@ enum ClubShaders {
             k *= smoothstep(0.3, 2, distance(in.world, s.eye.xyz));
         }
         return float4((in.color.rgb * (halo * 0.7 + core) + core * (in.color.w > 0.5 ? 0.04 + 0.9 * exp(-in.along * 14) : 0.35) * length(in.color.rgb)) * k, 0);
+    }
+
+    // Bounce mirrors: round, in a dark frame, showing a little of the room.
+    struct MirrorDisc { float4 center, normal, color; };
+    struct MirrorOut { float4 position [[position]]; float3 world; float3 normal; float2 uv; float3 color; };
+    vertex MirrorOut mirror_vertex(uint id [[vertex_id]], uint inst [[instance_id]], constant Scene &s [[buffer(0)]], constant MirrorDisc *mirrors [[buffer(2)]]) {
+        MirrorDisc m = mirrors[inst]; float3 n = m.normal.xyz;
+        float3 u = normalize(cross(n, abs(n.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0))), w = cross(u, n);
+        MirrorOut o; o.uv = float2((id % 2) * 2.0 - 1, (id / 2) * 2.0 - 1); o.normal = n; o.color = m.color.rgb;
+        o.world = m.center.xyz + (u * o.uv.x + w * o.uv.y) * m.center.w;
+        o.position = s.matrix * float4(o.world, 1);
+        return o;
+    }
+    fragment float4 mirror_fragment(MirrorOut in [[stage_in]], constant Scene &s [[buffer(0)]], constant Spot *spots [[buffer(1)]], constant float *bands [[buffer(2)]]) {
+        float r = length(in.uv);
+        if (r > 1) discard_fragment();
+        float3 v = normalize(in.world - s.eye.xyz), n = normalize(in.normal);
+        if (r > 0.86 || dot(n, v) > 0) return float4(fogged(s.haze.rgb * 0.12 + 0.012, in.world, s), 1);
+        float3 d = reflect(v, n), c = s.haze.rgb * 0.45 + mix(s.colorB.rgb, s.colorA.rgb, saturate(d.y * 0.5 + 0.5)) * 0.10;
+        for (int i = 0; i < spotCount; i++) c += spots[i].color.rgb * spots[i].position.w * pow(saturate(dot(d, normalize(spots[i].position.xyz - in.world))), 90) * 0.5;
+        if (d.z > 0.02) c += wall((in.world + d * ((23.1 - in.world.z) / d.z)).xy, s, bands, 1) * 0.6;
+        c += in.color * (0.35 + 1.6 * exp(-r * r * 6));
+        return float4(fogged(c, in.world, s), 1);
     }
 
     // Solid sheets of laser light: a fan of triangles from the projector.

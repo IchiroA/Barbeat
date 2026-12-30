@@ -20,12 +20,24 @@ final class EffectsSettings: ObservableObject {
     @Published var shot: ClubShot? { didSet { defaults.set(shot?.rawValue ?? "auto", forKey: "effects.club.camera") } }
     /// When the club's podium dancers come out.
     @Published var stage: StageDancers { didSet { defaults.set(stage.rawValue, forKey: "effects.club.stage") } }
+    /// What Remix mixes, and what brings each one in.
+    @Published private(set) var plan = RemixPlan()
     @Published private var values: [String: Double] = [:]
 
     private init() {
         picked = EffectKind(rawValue: defaults.string(forKey: "effects.picked") ?? "") ?? .kaleidoscope
         shot = ClubShot(rawValue: defaults.string(forKey: "effects.club.camera") ?? "")
         stage = StageDancers(rawValue: defaults.string(forKey: "effects.club.stage") ?? "") ?? .big
+        for (i, start) in RemixSlot.starts.enumerated() {
+            let key = Self.slotKey(start.kind)
+            func level(_ name: String, _ otherwise: Float) -> Float { min(1, max(0, (defaults.object(forKey: key + name) as? Double).map { Float($0) } ?? otherwise)) }
+            plan.slots[i].on = defaults.object(forKey: key + "on") as? Bool ?? start.on
+            plan.slots[i].trigger = RemixTrigger(rawValue: defaults.string(forKey: key + "trigger") ?? "") ?? start.trigger
+            plan.slots[i].sense = level("sense", start.sense)
+            plan.slots[i].stay = level("stay", start.stay)
+        }
+        if !plan.slots.contains(where: \.on) { plan.slots[0].on = true }
+        plan.timed = (defaults.object(forKey: "effects.remix.timed") as? Double).map { min(1, max(0, Float($0))) } ?? plan.timed
         for kind in EffectKind.allCases {
             for slider in kind.sliders {
                 let key = Self.key(kind, slider.id)
@@ -42,8 +54,49 @@ final class EffectsSettings: ObservableObject {
                        set: { self.values[key] = $0; self.defaults.set($0, forKey: key) })
     }
 
+    private static func slotKey(_ kind: EffectKind) -> String { "effects.remix.\(kind.rawValue)." }
+
+    /// Changes one effect's place in Remix, and saves what changed. The last one ticked stays ticked.
+    func setSlot(_ kind: EffectKind, _ change: (inout RemixSlot) -> Void) {
+        guard let i = plan.slots.firstIndex(where: { $0.kind == kind }) else { return }
+        let old = plan.slots[i], key = Self.slotKey(kind)
+        var new = old
+        change(&new)
+        if !new.on, plan.ticked == [kind] { new.on = true }
+        if new.on != old.on { defaults.set(new.on, forKey: key + "on") }
+        if new.trigger != old.trigger { defaults.set(new.trigger.rawValue, forKey: key + "trigger") }
+        if new.sense != old.sense { defaults.set(Double(new.sense), forKey: key + "sense") }
+        if new.stay != old.stay { defaults.set(Double(new.stay), forKey: key + "stay") }
+        plan.slots[i] = new
+    }
+
+    var timed: Double {
+        get { Double(plan.timed) }
+        set { plan.timed = Float(newValue); defaults.set(newValue, forKey: "effects.remix.timed") }
+    }
+
+    // The kaleidoscope's picture for Remix, loaded when it changes.
+    private var stamp: CGImage?, stampVersion = -1
+
+    private func kaleidoscopeOptions() -> KaleidoscopeOptions {
+        let k = KaleidoscopeSettings.shared
+        if stampVersion != k.stampVersion {
+            stampVersion = k.stampVersion
+            stamp = k.stampName == nil ? nil : KaleidoscopeStamp.image(at: KaleidoscopeStamp.storedURL)
+        }
+        return KaleidoscopeOptions(
+            pattern: Float(KaleidoscopePattern.allCases.firstIndex(of: k.pattern) ?? 1), segments: Float(k.segments),
+            vivid: k.colors == .natural ? 0 : Float(k.vividLevel), tint: k.colors == .barbeat ? 1 : 0,
+            flower: k.flower ? Float(k.flowerLevel) : 0, glow: k.glow ? Float(k.glowLevel) : 0,
+            spin: Float(k.spin), beatZoom: Float(k.beatZoom), scale: Float(k.zoom), twist: Float(k.twist), twistBeat: Float(k.twistBeat),
+            tube: k.shape == .tube, wanderSpeed: k.wander ? Float(k.wanderSpeed) : 0,
+            stamp: stamp, stampVersion: stampVersion, stampOpacity: k.stamp ? Float(k.stampOpacity) : 0, stampSize: Float(k.stampSize),
+            stampDistance: Float(k.stampDistance), stampSpin: Float(k.stampSpin), stampPulse: Float(k.stampPulse), stampTint: Float(k.stampTint))
+    }
+
     func controls(for kind: EffectKind, reduceMotion: Bool) -> EffectControls {
         var c = EffectControls(shot: kind == .club ? shot : nil, stage: stage, reduceMotion: reduceMotion)
+        if kind == .kaleidoscope { c.kaleidoscope = kaleidoscopeOptions() }
         for slider in kind.sliders { c.values[slider.id] = Float(values[Self.key(kind, slider.id)] ?? slider.start) }
         return c
     }
@@ -105,12 +158,14 @@ private final class EffectsWindow: NSPanel {
 final class EffectsController: ObservableObject {
     static let shared = EffectsController()
 
-    /// The effect showing (or fading in). Nil when none is, or the kaleidoscope is.
+    /// The effect showing (or fading in), also while Remix picks them. Nil when none is, or the kaleidoscope's own show is on.
     @Published private(set) var current: EffectKind?
+    /// Remix is on: it chooses `current`.
+    @Published private(set) var mixing = false
     @Published private(set) var running = false
     /// Why the last start didn't work.
     @Published private(set) var problem: String?
-    /// What's being held down on the pad (CO2, lasers, haze, hands up).
+    /// What's being held down on the pad (CO2, lasers, haze, hands up, the dances).
     @Published private(set) var held: Set<ClubHold> = []
     var onRunningChange: (() -> Void)?
     var onBattery = false
@@ -125,6 +180,13 @@ final class EffectsController: ObservableObject {
     private var fade: Float = 0
     private var previous: EffectKind?
     private var mix: Float = 1
+    /// Seconds this crossfade takes.
+    private var crossfade: Float = 0.8
+    private let mixer = RemixMixer()
+    /// Remix's effects that are being got ready, or were.
+    private var asked: Set<EffectKind> = []
+    /// Its display is gone: hidden until it's back.
+    private var waiting = false
     private var stopping = false
     private var opened: CFTimeInterval = 0
     private var captureFailures = 0
@@ -140,8 +202,13 @@ final class EffectsController: ObservableObject {
     private var owed: Float = 0             // seconds of skipped frames the next one makes up for
     private var textureCache: CVMetalTextureCache?   // (only touched on `queue`)
 
-    private init() {}
+    private init() {
+        display.onChange.append { [weak self] in self?.displaysChanged() }
+    }
 
+    private let display = DisplayOutput.shared
+    /// The pad that's lit.
+    var pad: EffectKind? { mixing ? .remix : current }
     private var kaleidoscope: KaleidoscopeController { .shared }
 
     /// Shows an effect, crossfading from whatever is showing.
@@ -154,30 +221,41 @@ final class EffectsController: ObservableObject {
             if kaleidoscope.running { stop(); EffectsPadWindow.keepInFront() } else { problem = kaleidoscope.problem }
             return
         }
-        guard current != kind || stopping else { return }
-        if kind.usesScreen, !allowedToSeeScreen(for: kind) { return }
+        guard pad != kind || stopping else { return }
+        // Remix starts with what's already showing, if that's in the mix.
+        let ticked = settings.plan.ticked
+        let first = kind != .remix ? kind : current.flatMap { ticked.contains($0) ? $0 : nil } ?? ticked.first ?? .liquid
+        let usesScreen = kind == .remix ? ticked.contains(where: \.usesScreen) : kind.usesScreen
+        if usesScreen, !allowedToSeeScreen(for: kind) { return }
         if stage == nil { stage = EffectStage() }
-        guard let stage, stage.prepare(kind) else {
-            problem = "This Mac's graphics couldn't start \(kind.title)."
+        guard let stage, stage.prepare(first) else {
+            problem = "This Mac's graphics couldn't start \(first.title)."
             return
         }
-        if let current, current != kind, !stopping || fade > 0 {
-            previous = current
-            mix = 0
-        } else if !running {
-            previous = nil
-            mix = 1
-        }
+        if !running { previous = nil; mix = 1 } else if current != first { change(to: first, over: 0.8) }
         stopping = false
-        if kind != .club { releaseAll() }
-        current = kind
+        mixing = kind == .remix
+        mixer.reset()
+        asked = []
+        if first != .club { releaseAll() }
+        current = first
+        if !mixing, previous == nil { stage.keep([first]) }
         if window == nil { open(on: stage.device) }
-        if kind.usesScreen { startCapture() }
+        if usesScreen { startCapture() }
         if kaleidoscope.running { kaleidoscope.stop() }
         effectsLog.notice("\(kind.rawValue, privacy: .public) started")
         if verbose { print("effects: \(kind.rawValue) started") }
         if !running { running = true; onRunningChange?() }
         EffectsPadWindow.keepInFront()
+    }
+
+    /// Crossfades from what's showing.
+    private func change(to next: EffectKind, over seconds: Float) {
+        previous = current
+        mix = 0
+        crossfade = seconds
+        current = next
+        if next != .club { releaseAll() }
     }
 
     /// Fades out, then closes.
@@ -190,7 +268,7 @@ final class EffectsController: ObservableObject {
 
     /// A pad: starts its effect, or stops it if it's the one showing.
     func toggle(_ kind: EffectKind) {
-        let on = kind == .kaleidoscope ? kaleidoscope.running : current == kind && !stopping
+        let on = kind == .kaleidoscope ? kaleidoscope.running : pad == kind && !stopping
         if on { settings.picked = kind; stopAll() } else { play(kind) }
     }
 
@@ -241,10 +319,26 @@ final class EffectsController: ObservableObject {
     }
 
     private func open(on device: MTLDevice) {
-        let pointer = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) ?? NSScreen.screens.first
-        else { return }
+        guard let screen = display.startScreen else { return }
         NSApp.windows.filter { $0.isVisible && $0.className.contains("MenuBarExtra") }.forEach { $0.orderOut(nil) }
+        fade = 0
+        frames = 0
+        skipped = 0
+        captureFailures = 0
+        setWaiting(false)
+        NSApp.activate(ignoringOtherApps: true)
+        cover(screen, device)
+        window?.makeKey()
+    }
+
+    private func setWaiting(_ on: Bool) {
+        waiting = on
+        if display.waiting != on { display.waiting = on }
+    }
+
+    /// Opens the window over `screen`, in place of the one that was open.
+    private func cover(_ screen: NSScreen, _ device: MTLDevice) {
+        let old = window
         screenID = screen.displayID
         topBand = max(OverlayWindow.menuBarHeight(on: screen) ?? 0, screen.safeAreaInsets.top.rounded(.up), NSStatusBar.system.thickness)
         let window = EffectsWindow(screen: screen, device: device)
@@ -255,13 +349,32 @@ final class EffectsController: ObservableObject {
         }
         self.window = window
         opened = CACurrentMediaTime()
-        fade = 0
-        frames = 0
-        skipped = 0
-        captureFailures = 0
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()
+        if old?.isKeyWindow == true { window.makeKey() }
+        old?.orderOut(nil)
+    }
+
+    /// Displays came or went, or another was chosen: move the show, or hide it until its display is back.
+    private func displaysChanged() {
+        guard running, let window, let stage else { return }
+        switch display.move(from: screenID, frame: window.frame, waiting: waiting) {
+        case .stay: return
+        case .wait:
+            guard !waiting else { return }
+            effectsLog.notice("its display is gone: waiting")
+            window.orderOut(nil)
+            capture?.stop()
+            capture = nil
+            setWaiting(true)
+        case .to(let screen):
+            effectsLog.notice("moving to display \(screen.displayID, privacy: .public)")
+            capture?.stop()
+            capture = nil
+            captureFailures = 0
+            setWaiting(false)
+            cover(screen, stage.device)
+        }
+        EffectsPadWindow.keepInFront()
     }
 
     private func startCapture() {
@@ -294,16 +407,17 @@ final class EffectsController: ObservableObject {
 
     /// Every frame from the render loop.
     func tick(analyzer: SpectrumAnalyzer, sound: Float, colors: FrameColors, tempo: BeatTracker, voice: Float, dt: Double) {
-        guard running, let window, let stage, let current else { return }
-        // Another desktop is showing: rest.
-        guard window.isOnActiveSpace else {
+        guard running, let window, let stage, var current else { return }
+        // Another desktop is showing, or its display is gone: rest.
+        guard !waiting, window.isOnActiveSpace else {
             if stopping { finish() }
             capture?.stop()
             capture = nil
             return
         }
         let now = CACurrentMediaTime()
-        let usesScreen = current.usesScreen || (previous?.usesScreen ?? false)
+        let plan = settings.plan, ticked = Set(mixing ? plan.ticked : [])
+        let usesScreen = current.usesScreen || (previous?.usesScreen ?? false) || ticked.contains(where: \.usesScreen)
         if usesScreen, capture == nil, retryAt == .infinity || now >= retryAt { retryAt = .infinity; startCapture() }
         if !usesScreen, capture != nil { capture?.stop(); capture = nil }
 
@@ -314,8 +428,23 @@ final class EffectsController: ObservableObject {
         }
         var music = director.update(bands: analyzer.mid, rms: sound, tempo: tempo, voice: voice, palette: palette,
                                     reduceMotion: reduceMotion, dt: dt)
-        // Fades: in over half a second (once there's a screen picture, if it needs one), out over a third, across over 0.8.
+        // Fades: in over half a second (once there's a screen picture, if it needs one), out over a third, across over `crossfade`.
         let pixels = usesScreen ? capture?.latest : nil
+        if mixing, !stopping {
+            // Get the ticked effects ready in the background, so changing to one never holds up the picture.
+            asked.formIntersection(ticked)
+            let wanted = ticked.subtracting(asked).filter { !stage.isReady($0) }
+            asked.formUnion(wanted)
+            if !wanted.isEmpty { DispatchQueue.global(qos: .userInitiated).async { wanted.forEach { _ = stage.prepare($0) } } }
+            // (It keeps listening during a crossfade, but the next change waits for the end of it.)
+            let next = mixer.update(music, plan: plan, current: current, ready: { [mix] in mix >= 1 && stage.isReady($0) && (!$0.usesScreen || pixels != nil) },
+                                    reduceMotion: reduceMotion)
+            if let next {
+                change(to: next.kind, over: next.fade)
+                current = next.kind
+                if verbose { print("effects: remix to \(next.kind.rawValue) (\(next.trigger?.rawValue ?? "time"))") }
+            }
+        }
         let ready = !current.usesScreen || pixels != nil
         let d = Float(dt)
         if stopping {
@@ -325,10 +454,10 @@ final class EffectsController: ObservableObject {
             fade = min(1, fade + d * 2)
         }
         if previous != nil, ready {
-            mix = min(1, mix + d / 0.8)
+            mix = min(1, mix + d / crossfade)
             if mix >= 1 {
-                if let old = previous { stage.drop(old) }
                 previous = nil
+                stage.keep(ticked.union([current]))
             }
         }
         var showing: [EffectStage.Showing] = []
@@ -380,8 +509,9 @@ final class EffectsController: ObservableObject {
         capture = nil
         window?.orderOut(nil)
         window = nil
-        let gone = [current, previous].compactMap { $0 }
-        if let stage { gone.forEach(stage.drop) }
+        stage?.keep([])
+        setWaiting(false)
+        mixing = false
         current = nil
         previous = nil
         stopping = false

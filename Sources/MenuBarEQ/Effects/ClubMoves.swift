@@ -317,6 +317,8 @@ struct Skeleton {
     /// Which way the elbows and knees stick out, in the room.
     var elbowOutL = SIMD3<Float>(0, 0, -1), elbowOutR = SIMD3<Float>(0, 0, -1), kneeOutL = SIMD3<Float>(0, 0, 1), kneeOutR = SIMD3<Float>(0, 0, 1)
     /// Which way each elbow and knee bends, in the body's own space.
+    /// Which way their own up is (not the room's in a backflip).
+    var up = SIMD3<Float>(0, 1, 0)
     private(set) var bends: (SIMD3<Float>, SIMD3<Float>, SIMD3<Float>, SIMD3<Float>) = (.zero, .zero, .zero, .zero)
 
     /// Bends a two-part limb from `root` so its end reaches for `goal`, the joint pointing toward `pole`.
@@ -342,7 +344,8 @@ struct Skeleton {
     }
 
     /// The pose for someone `height` meters tall standing at `place`, facing `heading` (0 = the DJ).
-    init(_ g: PoseGoal, place: SIMD3<Float>, heading: Float, height: Float, broad: Float, after last: Skeleton? = nil) {
+    /// `flip`: how far round they are in a backflip (radians), about the hips.
+    init(_ g: PoseGoal, place: SIMD3<Float>, heading: Float, height: Float, broad: Float, flip: Float = 0, after last: Skeleton? = nil) {
         if let last { bends = last.bends }
         func spin(_ v: SIMD3<Float>, _ angle: Float) -> SIMD3<Float> {
             let c = cos(angle), s = sin(angle)
@@ -361,18 +364,26 @@ struct Skeleton {
         let legL = Self.reach(hL, g.footL + lift, Self.thigh, Self.shin, pole: g.kneeL, bend: &bends.2)
         let legR = Self.reach(hR, g.footR + lift, Self.thigh, Self.shin, pole: g.kneeR, bend: &bends.3)
         let angle = heading + g.turn
-        func room(_ v: SIMD3<Float>) -> SIMD3<Float> { place + spin(v, angle) * height }
+        /// Head over heels, backward.
+        func over(_ v: SIMD3<Float>) -> SIMD3<Float> {
+            guard flip != 0 else { return v }
+            let c = cos(flip), s = sin(flip)
+            return SIMD3(v.x, v.y * c + v.z * s, v.z * c - v.y * s)
+        }
+        let middle = hips + SIMD3(0, 0.04, 0)
+        func room(_ v: SIMD3<Float>) -> SIMD3<Float> { place + spin(middle + over(v - middle), angle) * height }
         self.hips = room(hips); self.neck = room(neck); head = room(neck + g.head)
         waist = room(simd_mix(hips, neck, SIMD3(repeating: 0.42)) + g.waist)
         shoulderL = room(sL); elbowL = room(armL.joint); handL = room(armL.end)
         shoulderR = room(sR); elbowR = room(armR.joint); handR = room(armR.end)
         self.hipL = room(hL); kneeL = room(legL.joint); footL = room(legL.end)
         self.hipR = room(hR); kneeR = room(legR.joint); footR = room(legR.end)
-        front = spin(SIMD3(0, 0, 1), angle)
-        func way(_ v: SIMD3<Float>) -> SIMD3<Float> { simd_length_squared(v) > 1e-4 ? simd_normalize(spin(v, angle)) : front }
+        front = spin(over(SIMD3(0, 0, 1)), angle)
+        up = spin(over(up), angle)
+        func way(_ v: SIMD3<Float>) -> SIMD3<Float> { simd_length_squared(v) > 1e-4 ? simd_normalize(spin(over(v), angle)) : front }
         elbowOutL = way(bends.0); elbowOutR = way(bends.1); kneeOutL = way(bends.2); kneeOutR = way(bends.3)
         face = way(g.gaze); toeL = way(g.toeL); toeR = way(g.toeR)
-        chestRight = spin(chestR, angle)
-        hipRight = spin(hipR, angle)
+        chestRight = spin(over(chestR), angle)
+        hipRight = spin(over(hipR), angle)
     }
 }

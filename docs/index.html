@@ -67,7 +67,8 @@
       <a class="button primary" href="https://github.com/IchiroA/Barbeat/releases/latest">Download for Mac</a>
       <a class="button" href="https://github.com/IchiroA/Barbeat">View on GitHub</a>
     </div>
-    <p class="fine"><strong>New in 2.7:</strong> The <a href="#effects">Effects Pad</a> puts full-screen effects a key press away: the kaleidoscope, <strong>Liquid</strong>, and <strong>Club</strong>, a nightclub with up to 480 people, moving lights and lasers that follow your music. <strong>Fixed in 2.6.1:</strong> <a href="#song">Identify Song</a> finds songs again when your Mac's sound output runs at 44.1 kHz. <strong>New in 2.6:</strong> Light <a href="#lights">Moments</a> can come every 10 to 20 seconds, or any range you like, and an <strong>Automatic</strong> setting listens for build-ups, drops, breakdowns and tempo changes and picks a Moment to match. <strong>New in 2.5:</strong> The <a href="#lights">Light Pad</a> lets you fire chases, ripples, rainbows, flashes and blackouts on your lights by hand, with the number keys. Lights also get occasional <strong>Moments</strong> and a dim, steady <strong>Quiet glow</strong> for soft passages. The <a href="#kaleidoscope">kaleidoscope</a> can stamp your own picture into every wedge, and <strong>?</strong> opens its sliders right over the show. <strong>New in 2.4:</strong> The <a href="#song">song page</a> runs Barbeat itself along the bottom, in the cover's colors, with the cover drifting behind, and turns into a screen saver when you leave it alone.</p>
+    <p class="fine"><strong>New in 2.8:</strong> The <a href="#effects">Effects Pad</a> grows from three effects to nine. <strong>Mosaic</strong>, <strong>Neon lines</strong>, <strong>Comic dots</strong>, <strong>Broken glass</strong> and <strong>Echo</strong> are five new ways to see your screen, and <a href="#remix">Remix</a> mixes the ones you tick, each brought in by the part of the music you choose. The <a href="#club">Club</a> gets side lasers, bounce mirrors, a camera that punches in on the beat, and buttons that make the whole crowd backflip, dance terribly or turn and stare. <a href="#display-output">Display output</a> keeps effects on one display, such as a projector.</p>
+    <p class="fine"><strong>New in 2.7:</strong> The <a href="#effects">Effects Pad</a> puts full-screen effects a key press away: the kaleidoscope, <strong>Liquid</strong>, and <strong>Club</strong>, a nightclub with up to 480 people, moving lights and lasers that follow your music. <strong>Fixed in 2.6.1:</strong> <a href="#song">Identify Song</a> finds songs again when your Mac's sound output runs at 44.1 kHz. <strong>New in 2.6:</strong> Light <a href="#lights">Moments</a> can come every 10 to 20 seconds, or any range you like, and an <strong>Automatic</strong> setting listens for build-ups, drops, breakdowns and tempo changes and picks a Moment to match.</p>
     <p class="fine">Free and open source · Apple Silicon (M1 or newer) · macOS 14.2 or later · Signed and notarized by Apple</p>
     <figure id="video">
       <div class="shot glow"><video src="videos/promo.mp4" poster="videos/promo.jpg" width="1600" height="900" playsinline controls preload="none" aria-label="Barbeat in 31 seconds, with music: bars and comets of light start on a Mac desktop when the music drops, the menu bar changes style, a stage show colors the glow, a room's lights join in, and the screen turns into a kaleidoscope and a 3D tube."></video></div>
@@ -192,7 +193,7 @@
   <section id="effects">
     <div class="wrap">
       <div class="feature-head">
-        <span class="eyebrow gradient-text">Effects Pad · new in 2.7</span>
+        <span class="eyebrow gradient-text">Effects Pad · nine effects in 2.8</span>
         <h2>A nightclub on your screen.</h2>
         <p class="lead">Click <strong>Open</strong> next to Effects Pad in the panel and press <strong>3</strong>. A whole club fills your screen: up to 480 people dancing to your music, a DJ, moving heads, lasers, haze, an LED wall and CO2 jets. The lights and the crowd follow the song, so they hold back in a breakdown, build with the build-up and go off on the drop.</p>
       </div>
@@ -209,19 +210,87 @@
           <dd>Your screen turns to water. Every beat drops a ripple in it, and the picture bends and flows with the bass.</dd>
           <dt>3 · Club</dt>
           <dd>The simulated nightclub. It doesn't use your screen's picture, so it needs no Screen Recording permission.</dd>
+          <dt>4 · Mosaic (new in 2.8)</dt>
+          <dd>Your screen shrinks into tiles, and the tiles become your screen again, over and over. <strong>Zoom speed</strong> goes from 16 bars for the whole trip to a single bar.</dd>
+          <dt>5 · Neon lines (new in 2.8)</dt>
+          <dd>Only the outlines of what's on your screen, drawn in light. Set the line width and how much they glow.</dd>
+          <dt>6 · Comic dots (new in 2.8)</dt>
+          <dd>Your screen printed in ink dots that swell with the bass, from fine print to a poster up close, and from black and white to very loud color.</dd>
+          <dt>7 · Broken glass (new in 2.8)</dt>
+          <dd>Your screen in shards that jump apart on the beat. <strong>New cracks</strong> sets how often it breaks again, from every 8 bars to every 2 beats.</dd>
+          <dt>8 · Echo (new in 2.8)</dt>
+          <dd>Everything bright leaves glowing copies that drift away. <strong>Trails</strong> is how long they last, <strong>Spin</strong> how much they turn on the way out. It's at its best over video, where things move.</dd>
+          <dt>9 · Remix (new in 2.8)</dt>
+          <dd><a href="#remix">Mixes the effects you tick</a>, and the music decides when.</dd>
           <dt>Keys</dt>
-          <dd><strong>1</strong> to <strong>3</strong> switch effects, <strong>C</strong> goes to the Club's next camera, <strong>H</strong> hides the pad, and <strong>Esc</strong>, <strong>0</strong> or a click on the effect stops it.</dd>
+          <dd><strong>1</strong> to <strong>9</strong> switch effects, <strong>C</strong> goes to the Club's next camera, <strong>H</strong> hides the pad and brings it back, and <strong>Esc</strong>, <strong>0</strong> or a click on the effect stops it. The keys work while the pad or an effect is in front.</dd>
         </dl>
       </div>
       <figure style="margin-top: 28px;">
         <div class="shot"><video class="loop" src="videos/liquid.mp4" poster="videos/liquid.jpg" width="1600" height="900" muted loop playsinline controls preload="none" aria-label="Silent clip: a drawing of a singer under three spotlights turns liquid. The beams and the singer ripple, bend and settle with the music."></video></div>
         <figcaption>Liquid, over a drawing of a stage.</figcaption>
       </figure>
+      <figure style="margin-top: 28px;">
+        <div class="shot"><video class="loop" src="videos/looks.mp4" poster="videos/looks.jpg" width="1600" height="900" muted loop playsinline controls preload="none" aria-label="Silent clip: the same drawing of a singer under three spotlights as a zooming mosaic, as neon outlines, printed in comic dots, broken into shards of glass, and leaving glowing echoes."></video></div>
+        <figcaption>Mosaic, Neon lines, Comic dots, Broken glass and Echo, over the same drawing. Each has a <strong>Beat</strong> slider for how hard the beat hits it.</figcaption>
+      </figure>
 
-      <h3>Run the show yourself</h3>
-      <p class="prose muted">The Club runs itself, but the pad has buttons that work for as long as you hold them: <strong>CO2</strong>, <strong>Lasers</strong>, <strong>Haze</strong> and <strong>Hands up</strong>, which gets the crowd's arms in the air.</p>
+      <h3 id="remix">Remix: let the music pick</h3>
+      <p class="prose muted">Press <strong>9</strong> and Barbeat moves between effects by itself, on the beat. You decide which ones are in and what calls each of them.</p>
       <figure style="margin-top: 18px;">
-        <img src="images/effects-pad.png" alt="The Effects Pad: pads for Kaleidoscope, Liquid, Club and Stop; hold buttons for CO2, Lasers, Haze and Hands up; sliders for Crowd, Haze, Lasers, CO2 jets and Camera cuts; Stage dancers set to Big moments; Camera set to Auto" width="1020" height="784" loading="lazy" style="max-width: 620px; margin: 0 auto;">
+        <div class="shot"><video class="loop" src="videos/remix.mp4" poster="videos/remix.jpg" width="1600" height="900" muted loop playsinline controls preload="none" aria-label="Silent clip of Remix: a kaleidoscope, broken glass, neon outlines, comic dots and liquid ripples take turns over a drawing of a stage, changing with the music."></video></div>
+        <figcaption>Remix moving with a song (the clip is silent).</figcaption>
+      </figure>
+      <figure style="margin-top: 18px;">
+        <img src="images/effects-pad-remix.png" alt="The Effects Pad with Remix picked: a list of eight effects, each with a checkbox, a Comes in on menu, and Sensitivity and Stays sliders, then Timed changes and Display output" width="1020" height="1162" loading="lazy" style="max-width: 620px; margin: 0 auto;">
+        <figcaption>Remix on the Effects Pad.</figcaption>
+      </figure>
+      <div class="prose" style="margin-top: 22px;">
+        <dl>
+          <dt>Tick the effects you want</dt>
+          <dd>Any of the other eight, the Kaleidoscope and the Club included. Each looks the way its own pad is set, so set it up there first.</dd>
+          <dt>Comes in on</dt>
+          <dd>What calls the effect: <strong>Bass</strong> (kicks), <strong>Mids</strong> (snares, claps and voices), <strong>Highs</strong> (hi-hats and cymbals), a <strong>Build-up</strong>, a <strong>Drop</strong> or a <strong>Breakdown</strong>.</dd>
+          <dt>Sensitivity</dt>
+          <dd>How easily it's called. Low waits for the strongest moments, high reacts to the slightest sign, and at the lowest the music never calls it.</dd>
+          <dt>Stays</dt>
+          <dd>How long it keeps the screen before another effect can take over, from 1 beat to 8 bars. A real drop doesn't wait.</dd>
+          <dt>Timed changes</dt>
+          <dd>Every 2 to 16 bars, the effect you haven't seen for the longest gets a turn, whatever the music does. Drag it all the way down to turn it off.</dd>
+          <dt>A good first mix</dt>
+          <dd>Tick just two, Neon lines on <strong>Highs</strong> and Broken glass on <strong>Bass</strong>, and listen for what brings each one in. The one that's showing turns bold in the list. Too busy? Lower Sensitivity or raise Stays.</dd>
+        </dl>
+      </div>
+
+      <h3 id="display-output">Display output: one screen for the show</h3>
+      <div class="prose">
+        <p class="muted">With a second display, a projector or an AirPlay screen, choose it under <strong>Display output</strong> at the bottom of the pad. Every effect, the Kaleidoscope included, then plays there, wherever your pointer is. Leave it on <strong>Where the pointer is</strong> and effects open on the display you're using.</p>
+        <ol>
+          <li>Connect the display and set it to extend your desktop, not mirror it (System Settings › Displays). An AirPlay display appears in the list once it does.</li>
+          <li>Choose <strong>Always</strong> and its name under Display output.</li>
+          <li>Put a video or pictures on that display. Every effect except the Club works with what's on the display it plays on, and an empty desktop only gives them your wallpaper.</li>
+        </ol>
+        <p class="muted">If the display is unplugged in the middle of a show, the effect hides and waits for it instead of covering your other screen. Playing for a crowd? Try the whole setup first, unplugging included.</p>
+      </div>
+
+      <h3 id="club">Club: run the show yourself</h3>
+      <p class="prose muted">The Club runs itself, but the pad has buttons for the big moments. <strong>CO2</strong>, <strong>Lasers</strong>, <strong>Haze</strong> and <strong>Hands up</strong>, which gets the crowd's arms in the air, work for as long as you hold them. New in 2.8, three more take over the whole crowd:</p>
+      <div class="prose">
+        <dl>
+          <dt>Backflip</dt>
+          <dd>Everyone does a backflip, in a wave from the DJ to the back of the room. Hold it for more.</dd>
+          <dt>Elaine</dt>
+          <dd>Little kicks, thumbs, and no rhythm at all. A tap lasts two bars; hold it for longer.</dd>
+          <dt>Possessed</dt>
+          <dd>The lights sink to red, an eye opens on the LED wall, and every head in the room turns to look at you. A tap lasts two bars; hold it for longer.</dd>
+        </dl>
+      </div>
+      <figure style="margin-top: 18px;">
+        <div class="shot"><video class="loop" src="videos/club-tricks.mp4" poster="videos/club-tricks.jpg" width="1600" height="900" muted loop playsinline controls preload="none" aria-label="Silent clip of the Club: lasers cross the room from both sides and bounce between mirrors, the crowd does a backflip, stage dancers kick out of time, then the room turns red, an eye fills the LED wall and the crowd's glowing eyes face the camera."></video></div>
+        <figcaption>Side lasers and mirrors, then Backflip, Elaine and Possessed.</figcaption>
+      </figure>
+      <figure style="margin-top: 18px;">
+        <img src="images/effects-pad.png" alt="The Effects Pad: nine numbered pads and Stop; buttons for CO2, Lasers, Haze, Hands up, Backflip, Elaine and Possessed; sliders for Crowd, Haze, Lasers, Side lasers, Mirrors, CO2 jets, Camera cuts and Beat Zoom; Stage dancers set to Big moments; Camera set to Auto; Display output" width="1020" height="1306" loading="lazy" style="max-width: 620px; margin: 0 auto;">
         <figcaption>The Effects Pad with the Club picked.</figcaption>
       </figure>
       <div class="prose" style="margin-top: 22px;">
@@ -230,6 +299,12 @@
           <dd>From a few people to 480. If an older or smaller Mac can't keep it smooth, turn this down first.</dd>
           <dt>Haze, Lasers, CO2 jets</dt>
           <dd><strong>Lasers</strong> is the share of the time they're on; what they draw follows the sound, with wide fans for heavy bass, rolling waves for a lead and slow sheets of light for vocals (turn on <a href="#voice">Voice</a> so Barbeat can hear the singer). The <strong>CO2 jets</strong> wait for a drop the song has built up to.</dd>
+          <dt>Side lasers (new in 2.8)</dt>
+          <dd>Two lasers on the balconies that fire at each other across the room. The slider is the share of the time they're on.</dd>
+          <dt>Mirrors (new in 2.8)</dt>
+          <dd>How many round bounce mirrors hang in the room. Beams from the Lasers and the Side lasers zigzag between them, so one of those has to be on.</dd>
+          <dt>Beat Zoom (new in 2.8)</dt>
+          <dd>How hard the camera punches in on each beat. All the way down turns it off.</dd>
           <dt>Stage dancers</dt>
           <dd>Four dancers who rise through the stage on lit podiums: off, only for the <strong>Big moments</strong>, or <strong>All night</strong>.</dd>
           <dt>Camera and Camera cuts</dt>
@@ -241,11 +316,11 @@
         <figcaption>The rest of the night: the bar, the ones who had a few too many, the stage dancers, and Hands up.</figcaption>
       </figure>
       <div class="facts">
-        <div class="fact"><strong>Flashes are limited</strong><span>Strobes and flashes stay at three a second or fewer. With Reduce motion on in macOS, strobes stay off.</span></div>
-        <div class="fact"><strong>Nothing is recorded</strong><span>The Club only listens to the music. Liquid's frames go straight to the graphics chip and are thrown away.</span></div>
+        <div class="fact"><strong>Flashes are limited</strong><span>Strobes and flashes stay at three a second or fewer. With Reduce motion on in macOS, strobes and Beat Zoom stay off, backflips become a hop and Remix changes more slowly.</span></div>
+        <div class="fact"><strong>Nothing is recorded</strong><span>The Club only listens to the music. For the other effects, frames of your screen go straight to the graphics chip and are thrown away.</span></div>
         <div class="fact"><strong>A show mode</strong><span>It works the graphics chip harder than the bars do, so plug in for a long night. It never starts by itself.</span></div>
       </div>
-      <p class="note"><strong>Photosensitivity:</strong> the Club has bright, fast-moving light. If flashing lights affect you, leave it off.</p>
+      <p class="note"><strong>Photosensitivity:</strong> the Club has bright, fast-moving light, and Remix can change the whole picture quickly. If flashing lights affect you, leave them off.</p>
     </div>
   </section>
 
@@ -298,7 +373,7 @@
         </dl>
       </div>
       <div class="facts">
-        <div class="fact"><strong>A show mode</strong><span>It covers the screen the pointer is on, everything but the menu bar, and never starts by itself.</span></div>
+        <div class="fact"><strong>A show mode</strong><span>It covers the display the pointer is on, or the one chosen under <a href="#display-output">Display output</a>, and never starts by itself.</span></div>
         <div class="fact"><strong>Nothing is recorded</strong><span>Frames go straight to the graphics chip at half the screen's resolution and are thrown away.</span></div>
         <div class="fact"><strong>Smooth</strong><span>60 frames a second (30 on battery), for about 5% of one processor core while it runs.</span></div>
       </div>
@@ -358,11 +433,11 @@
         <li><strong>Turn on Screen colors.</strong><p>Click <strong>Turn On Screen Colors</strong> in the welcome window (or flip its switch at the top of the panel). Barbeat explains what it reads, then macOS asks to let it record the screen: allow it, and if macOS offers Quit &amp; Reopen, click it.</p></li>
         <li><strong>Play some music.</strong><p>Barbeat starts with stereo Center bars and a deep glow around the screen. Click the four-bar icon for quick controls, or <strong>Settings…</strong> for everything else. Changes apply instantly and are remembered. Then try <strong>Beat pulse</strong>, the <strong>Effects Pad</strong> and <strong>Identify Song</strong>, at the bottom of the panel.</p></li>
       </ol>
-      <p class="not-appstore">Want it on paper? <a href="Barbeat-Quick-Guide.pdf">Get the Quick Guide</a> (PDF, 5 pages, 0.5 MB).</p>
+      <p class="not-appstore">Want it on paper? <a href="Barbeat-Quick-Guide.pdf">Get the Quick Guide</a> (PDF, 6 pages, 0.8 MB).</p>
       <h3 id="requirements">What it needs</h3>
       <div class="facts">
         <div class="fact"><strong>A Mac with Apple Silicon</strong><span>M1 or newer, on macOS 14.2 Sonoma or later (Barbeat listens through Core Audio process taps, which arrived in 14.2). Developed and tested on an M2 Max; nothing in it needs more than an M1. Intel Macs aren't supported.</span></div>
-        <div class="fact"><strong>Permissions, asked when first used</strong><span>System audio recording to listen; Screen Recording for Screen colors, the kaleidoscope and Liquid; Microphone for an audio input; Camera for a camera or capture device; Local Network for lights. Identify Song needs an internet connection, and no permission.</span></div>
+        <div class="fact"><strong>Permissions, asked when first used</strong><span>System audio recording to listen; Screen Recording for Screen colors and every full-screen effect except the Club; Microphone for an audio input; Camera for a camera or capture device; Local Network for lights. Identify Song needs an internet connection, and no permission.</span></div>
         <div class="fact"><strong>Any camera macOS sees (optional)</strong><span>Webcams and HDMI capture devices that need no driver (UVC), such as an Elgato Cam Link or the common USB capture sticks; virtual cameras; or an iPhone XR or later with iOS 16 as a Continuity Camera.</span></div>
         <div class="fact"><strong>Lights (optional)</strong><span>A Philips Hue Bridge (the square v2 model) with an Entertainment area made in the Hue app, and WLED or other Art-Net devices on the same network.</span></div>
       </div>
@@ -395,7 +470,7 @@
       <h2>The panel and Settings</h2>
       <p class="lead">Click the four-bar icon in the menu bar for quick controls: the on/off switch, Screen colors, scenes, style, colors, brightness, Lights, Voice, Beat pulse, the <a href="#effects">Effects Pad</a> and Identify Song. <strong>Settings…</strong> opens a window with everything else, one page per topic.</p>
       <div class="settings">
-        <div class="panel"><img src="images/panel.png" alt="The Barbeat panel: the on/off switch, the Screen colors card with the colors it sees, a Scenes button, ten styles, Brightness, then rows for Lights, Voice, Beat pulse, Effects Pad (with an Open button) and Identify Song (with the Now Playing pin and an Identify button), Settings, Help, Support and Quit, and who made it" width="640" height="1742" loading="lazy"></div>
+        <div class="panel"><img src="images/panel.png" alt="The Barbeat panel: the on/off switch, the Screen colors card with the colors it sees, a Scenes button, ten styles, Brightness, then rows for Lights, Voice, Beat pulse, Effects Pad (with an Open button) and Identify Song (with the Now Playing pin and an Identify button), Settings, Help, Support and Quit, and who made it" width="640" height="1694" loading="lazy"></div>
         <div>
           <p class="group-title">Screen colors</p>
           <dl>
@@ -595,8 +670,8 @@
         <dd>Have Screen colors and the kaleidoscope watch the camera or capture device you chose, or the screen.</dd>
         <dt><code>barbeat://sleep/30</code> · <code>barbeat://sleep/off</code></dt>
         <dd>Start the lights' sleep timer (minutes), or cancel it.</dd>
-        <dt><code>barbeat://effect/club</code> · <code>barbeat://effect/off</code></dt>
-        <dd>Start a full-screen effect (kaleidoscope, liquid or club), or stop it.</dd>
+        <dt><code>barbeat://effect/club</code> · <code>barbeat://effect/remix</code> · <code>barbeat://effect/off</code></dt>
+        <dd>Start a full-screen effect (kaleidoscope, liquid, club, mosaic, neon, comic, glass, echo or remix), or stop it.</dd>
         <dt><code>barbeat://settings/lights</code></dt>
         <dd>Open Settings at a page: screen, scenes, look, sound, glow, lights, voice, pulse, kaleidoscope or general.</dd>
       </dl>
@@ -640,8 +715,20 @@
         <div><p>Turn <strong>Crowd</strong> down on the Effects Pad first, then <strong>Haze</strong>. A big screen and a small graphics chip make it work hardest.</p></div>
       </details>
       <details>
-        <summary>Liquid doesn't start</summary>
-        <div><p>Liquid bends your screen's picture, so it needs Screen Recording: allow Barbeat under Privacy &amp; Security › Screen &amp; System Audio Recording, then try again. The Club doesn't need it.</p></div>
+        <summary>An effect doesn't start</summary>
+        <div><p>Every effect except the Club works with your screen's picture, so it needs Screen Recording: allow Barbeat under Privacy &amp; Security › Screen &amp; System Audio Recording, then try again. The Club doesn't need it.</p></div>
+      </details>
+      <details>
+        <summary>An effect plays on the wrong display, or shows only my wallpaper</summary>
+        <div><p>Choose the display under <a href="#display-output">Display output</a> on the Effects Pad. An AirPlay display is listed only while it extends your desktop: mirroring shows one picture on both. Every effect except the Club bends what's on the display it plays on, so put a video or pictures there.</p></div>
+      </details>
+      <details>
+        <summary>Remix changes too often, or never brings in an effect</summary>
+        <div><p>Too often: lower <strong>Sensitivity</strong>, raise <strong>Stays</strong>, or turn <strong>Timed changes</strong> down. Never: raise its Sensitivity, or choose something the song has more of. Drops, build-ups and breakdowns are rare in many kinds of music.</p></div>
+      </details>
+      <details>
+        <summary>The Effects Pad's number keys do nothing</summary>
+        <div><p>They work while the pad or an effect is in front. If you've clicked into another app, click the pad first.</p></div>
       </details>
       <details>
         <summary>How do I stop the kaleidoscope?</summary>

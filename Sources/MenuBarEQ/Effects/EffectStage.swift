@@ -21,6 +21,8 @@ struct EffectControls {
     var values: [String: Float] = [:]
     var shot: ClubShot?
     var stage = StageDancers.big
+    /// For the kaleidoscope on Remix.
+    var kaleidoscope = KaleidoscopeOptions()
     var reduceMotion = false
     /// What's being held down on the pad right now.
     var held: Set<ClubHold> = []
@@ -114,13 +116,15 @@ final class EffectStage {
         return true
     }
 
+    func isReady(_ kind: EffectKind) -> Bool { effect(kind) != nil }
+
     private func effect(_ kind: EffectKind) -> StageEffect? {
         lock.lock(); defer { lock.unlock() }
         return effects[kind]
     }
 
-    /// Frees an effect that's no longer showing.
-    func drop(_ kind: EffectKind) { lock.lock(); effects[kind] = nil; lock.unlock() }
+    /// Frees every effect but these.
+    func keep(_ kinds: Set<EffectKind>) { lock.lock(); effects = effects.filter { kinds.contains($0.key) }; lock.unlock() }
 
     /// One effect to draw this frame, how much of it shows (0...1).
     struct Showing {

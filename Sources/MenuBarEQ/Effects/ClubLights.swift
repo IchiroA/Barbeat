@@ -20,10 +20,20 @@ struct ClubLine {
     var color = SIMD4<Float>()
 }
 
-/// Things you can fire by hand for as long as a button is down.
+/// Things you can fire by hand for as long as a button is down. (The dances last at least two bars, and a backflip is
+/// always finished.)
 enum ClubHold: String, CaseIterable, Identifiable {
-    case co2, laser, haze, hands
+    case co2, laser, haze, hands, flip, elaine, possessed
     var id: String { rawValue }
+}
+
+/// A round bounce mirror as the shaders see it.
+struct ClubMirror {
+    /// Position, and radius in w.
+    var center = SIMD4<Float>()
+    var normal = SIMD4<Float>(0, 0, 1, 0)
+    /// The laser light landing on it.
+    var color = SIMD4<Float>()
 }
 
 /// One point on the far edge of a solid sheet of laser light.
@@ -77,6 +87,11 @@ final class ClubLights {
     enum LaserLook: String, CaseIterable {
         case punch, chop, roll, sheet, gather, sweep, corners
     }
+    /// What the two side lasers do, one on each balcony rail, firing at each other: straight fans, scissoring blades,
+    /// a net woven over the crowd, or two cones that make a turning tunnel.
+    enum CrossfireLook: String, CaseIterable {
+        case duel, scissor, web, cone
+    }
     enum LaserColors: CaseIterable {
         /// The show's two colors; a red, a green and a blue projector; every color along the fan; all green, like it's 1999.
         case show, rgb, rainbow, green
@@ -110,6 +125,28 @@ final class ClubLights {
     /// How far the haze machine has filled the room: 1 after a second or two of holding the button; clears slowly.
     private(set) var extraHaze: Float = 0
     private var laserHeld = false
+
+    /// The side lasers: the right one (the left one is its mirror image), and whether they're on in this phrase.
+    static let crossfire = SIMD3<Float>(7.55, 3.75, 12.5)
+    private(set) var crossfireOn = false
+    private(set) var crossfireLook = CrossfireLook.duel
+    private(set) var crossfireLevel: Float = 0
+    private var crossfireScore: Float = 0, crossfireUsed: Float = -1, crossfireShare: Float = 0
+    /// Its own dice, so the rest of the show is the same with or without it.
+    private var crossDice = Dice(1138)
+
+    /// Where the bounce mirrors hang: balcony rails, trusses and column tops. The slider puts them up in this order.
+    static let mirrorSpots: [SIMD3<Float>] = [
+        SIMD3(-7.5, 3.6, 14.4), SIMD3(7.5, 3.6, 8.4), SIMD3(0, 6.55, 10.5), SIMD3(-7.5, 5.9, 9.5), SIMD3(7.5, 5.9, 15.5), SIMD3(-7.5, 3.6, 5.6),
+        SIMD3(7.5, 3.6, 16.6), SIMD3(-3.6, 6.55, 15.5), SIMD3(3.6, 6.55, 5.5), SIMD3(7.5, 3.6, 5.6), SIMD3(-7.5, 3.6, 16.6), SIMD3(7.5, 5.9, 9.5),
+        SIMD3(-7.5, 5.9, 15.5), SIMD3(-3.6, 6.55, 5.5), SIMD3(3.6, 6.55, 15.5), SIMD3(7.5, 3.6, 14.4), SIMD3(-7.5, 3.6, 8.4), SIMD3(7.5, 5.9, 3.5),
+        SIMD3(-7.5, 5.9, 3.5), SIMD3(3.6, 6.55, 10.5), SIMD3(-3.6, 6.55, 10.5), SIMD3(-7.5, 3.6, 2.6), SIMD3(7.5, 3.6, 2.6), SIMD3(0, 6.55, 15.5),
+    ]
+    private(set) var mirrors: [ClubMirror] = []
+    private var mirrorAim = ClubLights.mirrorSpots.map { simd_normalize(SIMD3<Float>(0, 2.5, 10.5) - $0) }
+
+    /// How far the possession has taken the room: the lights sink to a deep red.
+    private(set) var dread: Float = 0
 
     private var pan = [Float](repeating: 0, count: ClubLights.spotCount)
     private var tilt = [Float](repeating: 0.4, count: ClubLights.spotCount)
@@ -157,7 +194,9 @@ final class ClubLights {
 
     /// `lasers` and `co2` are how often those get used, 0 (never) to 1.
     /// `held` is what someone is firing by hand; it comes on top of what the music does.
-    func update(_ m: MusicFrame, lasers laserUse: Float, co2 co2Use: Float, held: Set<ClubHold> = [], stage: Float = 0, reduceMotion: Bool) {
+    /// `side` is how often the side lasers are on, `mirrors` how many of the bounce mirrors are up (0...1).
+    func update(_ m: MusicFrame, lasers laserUse: Float, side: Float = 0, mirrors mirrorUse: Float = 0, co2 co2Use: Float, held: Set<ClubHold> = [],
+                stage: Float = 0, haunted: Bool = false, reduceMotion: Bool) {
         // A new look every 4 bars, and at every turn in the song.
         let now = Int((m.beat / 16).rounded(.down))
         if now != phrase || m.section != section || m.drops != drops {
@@ -219,6 +258,21 @@ final class ClubLights {
             }
             laserScore = worth + (dice.next() - 0.5) * 0.3
             laserUsed = -1
+            // The side lasers make up their own mind, so the two sets come and go on their own.
+            let crossWorth: Float
+            switch section {
+            case .calm: crossWorth = -10
+            case .groove: crossWorth = m.sure && m.bpm >= 124 && m.energy > 0.5 ? 0.5 : 0.3
+            case .buildUp: crossWorth = 0.45
+            case .drop: crossWorth = freshDrop ? 1.1 : 0.6
+            case .breakdown: crossWorth = 0.3
+            }
+            crossfireScore = crossWorth + (crossDice.next() - 0.5) * 0.4
+            crossfireUsed = -1
+            let crosses = CrossfireLook.allCases.filter { $0 != crossfireLook }
+            if crossfireLevel < 0.05 || turned || now % 2 == 0 {
+                crossfireLook = freshDrop ? .duel : crosses[Int(crossDice.next() * Float(crosses.count) * 0.999)]
+            }
             if turned || now % 2 == 0 { colorStep += 1 }
         }
         if section == .buildUp || section == .breakdown { lastTension = m.time }
@@ -236,12 +290,20 @@ final class ClubLights {
             if newPhrase { Self.log?(String(format: "lasers %.2f %@ %@ %@", m.time, section.rawValue, lasersOn ? "on" : "off", laserLook.rawValue) + " floor=\(floorLook) wall=\(wallLook) \(scheme)") }
         }
         if m.presence > 0.3 { laserShare += ((lasersOn ? 1 : 0) - laserShare) * (1 - exp(-m.dt / 60)) }
+        if abs(side - crossfireUsed) > 0.01 {
+            crossfireUsed = side
+            crossfireOn = section != .calm && side > 0.01 && (crossfireScore > 1 - side - (side - crossfireShare) * 2 || side > 0.99)
+        }
+        if m.presence > 0.3 { crossfireShare += ((crossfireOn ? 1 : 0) - crossfireShare) * (1 - exp(-m.dt / 60)) }
         // By hand: on at once, with the design that suits what's playing.
         if held.contains(.laser), !laserHeld, laserLevel < 0.05 { laserLook = pickLaserLook(m) }
         laserHeld = held.contains(.laser)
+        ease(&crossfireLevel, to: laserHeld && side > 0.01 ? 1 : crossfireOn ? (section == .buildUp ? 0.4 + 0.6 * m.tension : 0.9) * m.presence : 0,
+             up: 0.08, down: 0.35, m.dt)
+        ease(&dread, to: haunted ? 1 : 0, up: 0.12, down: 0.5, m.dt)
         // Strobes: the first four bars of a drop and the very top of a build-up. `flash` never comes more than three times a second.
         let strobing = !reduceMotion && ((section == .drop && m.beat - dropBeat < 16) || (section == .buildUp && m.tension > 0.75))
-        strobe = strobing ? m.flash * m.flash * m.flash * m.presence : 0
+        strobe = strobing ? m.flash * m.flash * m.flash * m.presence * (1 - dread) : 0
         let target = lead == 0 ? SIMD2<Float>(1, 0.18) : lead == 1 ? SIMD2<Float>(0.25, 1) : SIMD2<Float>(1, 1)
         groups += (target - groups) * (1 - exp(-m.dt / 0.4))
 
@@ -262,7 +324,10 @@ final class ClubLights {
         bar(m)
         sheets.removeAll(keepingCapacity: true)
         lasers(m, calm)
+        crossfire(m, calm)
+        bounce(m, count: Int((mirrorUse * Float(Self.mirrorSpots.count)).rounded()), calm)
         tubes(m)
+        if dread > 0.002 { possess() }
 
         var haze = SIMD3<Float>(repeating: 0)
         // (The columns' beams are too thin to light the haze much.)
@@ -708,6 +773,116 @@ final class ClubLights {
                                       color: SIMD4(laserColor(s, u, b) * (0.45 + 0.8 * band + 0.35 * melody) * laserLevel * 1.35, 1)))
             }
         }
+    }
+
+    /// Where a beam from `from` ends: the far rail, the floor, the ceiling or a wall.
+    private static func end(_ from: SIMD3<Float>, _ d: SIMD3<Float>) -> SIMD3<Float> {
+        let low = SIMD3<Float>(-7.6, 0, -1.9), high = SIMD3<Float>(7.6, 8.4, 22.9)
+        var length: Float = 40
+        for k in 0..<3 where abs(d[k]) > 1e-4 { length = min(length, max(0, ((d[k] > 0 ? high[k] : low[k]) - from[k]) / d[k])) }
+        return from + d * length
+    }
+
+    /// Two lasers on the balcony rails, pointing at each other across the room.
+    private func crossfire(_ m: MusicFrame, _ calm: Float) {
+        guard crossfireLevel > 0.02 else { return }
+        let b = Float((m.beat + 4096).truncatingRemainder(dividingBy: 4096)), whole = Float.pi * 2, rays = 18
+        for (s, side) in [Float(-1), 1].enumerated() {
+            let from = SIMD3(side * Self.crossfire.x, Self.crossfire.y, Self.crossfire.z)
+            for r in 0..<rays {
+                let u = Float(r) / Float(rays - 1), v = u * 2 - 1, band = m.bands[min(MusicFrame.bandCount - 1, 4 + r)]
+                var up: Float, along: Float, level = 0.45 + 0.7 * band
+                switch crossfireLook {
+                case .duel:
+                    // Upright fans, straight at each other, that open on the kick.
+                    up = v * (0.07 + 0.13 * kick * calm); along = 0.05 * side * sin(b * whole / 16)
+                    level = 0.4 + 0.5 * kick + 0.4 * band
+                case .scissor:
+                    // Leaning blades that sweep the room in opposite directions and cut through each other.
+                    let swing = side * 0.55 * sin(b * whole / 8) * calm
+                    up = v * 0.15; along = swing + v * 0.12 * side
+                case .web:
+                    // Two flat fans that weave a net over everyone's heads.
+                    up = 0.015 + 0.05 * sin(b * whole / 16 + v * 1.5) * calm; along = v * (0.55 + 0.12 * sin(b * whole / 8))
+                case .cone:
+                    // Two cones, mouth to mouth: a tunnel that turns.
+                    let a = u * whole * Float(rays - 1) / Float(rays) + side * b * whole / 16 * calm, wide: Float = 0.13 + 0.06 * sin(b * whole / 8) + 0.05 * kick
+                    up = 0.02 + wide * sin(a); along = wide * 1.5 * cos(a)
+                }
+                let to = Self.end(from, simd_normalize(SIMD3(-side, up, along)))
+                lines.append(ClubLine(a: SIMD4(from, 0.010), b: SIMD4(to, 0.016), color: SIMD4(laserColor(s, u, b) * level * crossfireLevel * 1.2, 1)))
+            }
+        }
+    }
+
+    /// Beams that go from mirror to mirror and criss-cross the room. Each mirror tilts to pass its beam on to the next.
+    private func bounce(_ m: MusicFrame, count: Int, _ calm: Float) {
+        let spots = Self.mirrorSpots
+        mirrors = (0..<count).map { ClubMirror(center: SIMD4(spots[$0], 0.21)) }
+        guard count > 0 else { return }
+        // Which way each one should tilt. Those with nothing to do sway about the middle of the room.
+        var aims = (0..<count).map { i -> SIMD3<Float> in
+            let t = Float(m.time.truncatingRemainder(dividingBy: 1000)) * 0.4 + Float(i) * 1.7
+            return simd_normalize(SIMD3<Float>(2.5 * sin(t) * calm, 2.2, 9.5 + 3 * cos(t * 0.8) * calm) - spots[i])
+        }
+        // Two beams from each side laser, and one from each outer projector behind the DJ.
+        var sources: [(at: SIMD3<Float>, color: Int, level: Float)] = []
+        if crossfireLevel > 0.02 {
+            for k in 0..<4 { sources.append((SIMD3(k % 2 == 0 ? -Self.crossfire.x : Self.crossfire.x, Self.crossfire.y, Self.crossfire.z), k % 2, crossfireLevel)) }
+        }
+        if laserLevel > 0.02 { for k in 0..<2 { sources.append((SIMD3(k == 0 ? -5.2 : 5.2, 4.7, 22), k * 2, laserLevel)) } }
+        let step = (m.beat / 8).rounded(.down), into = Float(m.beat - step * 8), b = Float((m.beat + 4096).truncatingRemainder(dividingBy: 4096))
+        // A new path every two bars: out, tilt, and in again.
+        let shown = min(1, into / 0.35) * min(1, (8 - into) / 0.35)
+        let hops = min(count, 2 + count / 5)
+        for (k, source) in sources.enumerated() {
+            var pick = Dice(Int(step) &* 97 &+ k &* 13 &+ 5), at = source.at, used: Set<Int> = [], from = SIMD3<Float>()
+            // Light runs down the path, once every two beats.
+            let front = (b / 2 - (b / 2).rounded(.down)) * Float(hops + 2) - 0.5
+            for h in 0...hops {
+                let left = (0..<count).filter { !used.contains($0) && simd_distance(spots[$0], at) > 5 }
+                // The far side of the room makes the best zigzag.
+                let across = left.filter { abs(spots[$0].x - at.x) > 5 }
+                let next = h == hops || left.isEmpty ? nil : (across.isEmpty ? left : across)[Int(pick.next() * Float((across.isEmpty ? left : across).count) * 0.999)]
+                let to: SIMD3<Float>
+                if let next { to = spots[next] } else {
+                    to = Self.end(at, simd_normalize(SIMD3(pick.next(-5...5), pick.next(0...6), pick.next(1...16)) - at))
+                }
+                let d = simd_normalize(to - at)
+                // The mirror it just left faces halfway between where the light came from and where it goes.
+                if h > 0, let i = spots.firstIndex(of: at) { aims[i] = simd_normalize(d - simd_normalize(at - from)) }
+                let run = exp(-(front - Float(h)) * (front - Float(h)) * 1.2)
+                let color = laserColor(source.color, Float(h) / Float(hops + 1), b) * (0.5 + 0.9 * run) * pow(0.9, Float(h)) * source.level * shown
+                lines.append(ClubLine(a: SIMD4(at, 0.012), b: SIMD4(to, 0.014), color: SIMD4(color * 1.5, 1)))
+                guard let next else { break }
+                mirrors[next].color += SIMD4(color, 0)
+                let up = SIMD3<Float>(0, 0.02, 0), glint = to - d * 0.06
+                lines.append(ClubLine(a: SIMD4(glint - up, 0.09), b: SIMD4(glint + up, 0.09), color: SIMD4(color * 1.1, 0)))
+                used.insert(next)
+                from = at
+                at = to
+            }
+        }
+        for i in 0..<count {
+            let mixed = mirrorAim[i] + (aims[i] - mirrorAim[i]) * (1 - exp(-m.dt / 0.12))
+            mirrorAim[i] = simd_length_squared(mixed) > 1e-4 ? simd_normalize(mixed) : aims[i]
+            mirrors[i].normal = SIMD4(mirrorAim[i], 0)
+        }
+    }
+
+    /// Everything goes dim and red.
+    private func possess() {
+        func red(_ c: SIMD4<Float>, _ keep: Float) -> SIMD4<Float> {
+            let bright = max(c.x, max(c.y, c.z)) * keep
+            return simd_mix(c, SIMD4(bright, bright * 0.03, bright * 0.02, c.w), SIMD4(repeating: dread))
+        }
+        for i in spots.indices {
+            spots[i].color = red(spots[i].color, 1)
+            spots[i].position.w *= 1 - 0.55 * dread
+        }
+        for i in lines.indices { lines[i].color = red(lines[i].color, 0.5) }
+        for i in sheets.indices { sheets[i].color = red(sheets[i].color, 0.5) }
+        for i in mirrors.indices { mirrors[i].color = red(mirrors[i].color, 0.5) }
     }
 
     /// Light tubes up the side walls and along the balconies; each column follows its own part of the spectrum.

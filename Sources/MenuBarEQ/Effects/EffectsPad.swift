@@ -50,7 +50,7 @@ final class EffectsPadPanel: NSPanel {
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         isMovableByWindowBackground = true
-        let host = NSHostingView(rootView: EffectsPadView(effects: .shared, kaleidoscope: .shared, settings: .shared))
+        let host = NSHostingView(rootView: EffectsPadView(effects: .shared, kaleidoscope: .shared, settings: .shared, display: .shared))
         host.sizingOptions = [.intrinsicContentSize]
         contentView = host
     }
@@ -79,16 +79,19 @@ final class EffectsPadPanel: NSPanel {
     }
 }
 
+private enum EffectPadMetrics { static let width: CGFloat = 88 }
+
 struct EffectsPadView: View {
     @ObservedObject var effects: EffectsController
     @ObservedObject var kaleidoscope: KaleidoscopeController
     @ObservedObject var settings: EffectsSettings
+    @ObservedObject var display: DisplayOutput
 
     static let width: CGFloat = 4 * 112 + 3 * 10 + 32
-    private let columns = Array(repeating: GridItem(.fixed(112), spacing: 10), count: 4)
+    private let columns = Array(repeating: GridItem(.fixed(EffectPadMetrics.width), spacing: 9), count: 5)
 
     private func isOn(_ kind: EffectKind) -> Bool {
-        kind == .kaleidoscope ? kaleidoscope.running : effects.running && effects.current == kind
+        kind == .kaleidoscope ? kaleidoscope.running : effects.running && effects.pad == kind
     }
     private var anyOn: Bool { effects.running || kaleidoscope.running }
 
@@ -110,6 +113,8 @@ struct EffectsPadView: View {
                 }
             }
             controls
+            Divider()
+            output
             if let problem = effects.problem {
                 Text(problem).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
@@ -119,6 +124,80 @@ struct EffectsPadView: View {
         }
         .padding(16)
         .frame(width: Self.width)
+    }
+
+    /// Which display the effects play on.
+    private var output: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text("Display output").font(.callout).frame(width: 92, alignment: .leading)
+                Picker("Display output", selection: Binding(get: { display.chosen?.id }, set: { display.choose($0) })) {
+                    Text("Where the pointer is").tag(String?.none)
+                    Divider()
+                    ForEach(display.connected) { Text("Always \($0.name)").tag(String?.some($0.id)) }
+                    if let chosen = display.chosen, !display.connected.contains(where: { $0.id == chosen.id }) {
+                        Text("Always \(chosen.name) (not connected)").tag(String?.some(chosen.id))
+                    }
+                }
+                .labelsHidden()
+            }
+            .help("The display every effect plays on. AirPlay displays show up here once they extend your desktop (System Settings › Displays).")
+            if let note = display.note { Text(note).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    /// Remix's effects: which are in, what brings each one in, how easily, and how long it stays.
+    private var mixTable: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Text("Effect").frame(width: 122, alignment: .leading)
+                Text("Comes in on").frame(width: 104, alignment: .leading)
+                Text("Sensitivity").frame(maxWidth: .infinity, alignment: .leading)
+                Text("Stays").frame(maxWidth: .infinity, alignment: .leading)
+                Spacer().frame(width: 44)
+            }
+            .font(.caption).foregroundStyle(.secondary)
+            ForEach(settings.plan.slots, id: \.kind) { slot in
+                let kind = slot.kind, now = effects.mixing && effects.current == kind
+                HStack(spacing: 8) {
+                    Toggle(isOn: Binding(get: { slot.on }, set: { on in settings.setSlot(kind) { $0.on = on } })) {
+                        Text(kind.title).font(.callout.weight(now ? .bold : .regular)).foregroundStyle(now ? Color.accentColor : Color.primary)
+                    }
+                    .toggleStyle(.checkbox)
+                    .frame(width: 122, alignment: .leading)
+                    .disabled(settings.plan.ticked == [kind])
+                    .help(settings.plan.ticked == [kind] ? "Remix needs at least one effect." : "Whether \(kind.title) is in the mix.")
+                    Group {
+                        Picker("\(kind.title) comes in on", selection: Binding(get: { slot.trigger }, set: { t in settings.setSlot(kind) { $0.trigger = t } })) {
+                            ForEach(RemixTrigger.allCases) { Text($0.title).tag($0) }
+                        }
+                        .labelsHidden()
+                        .frame(width: 104)
+                        .help(slot.trigger.help)
+                        Slider(value: Binding(get: { Double(slot.sense) }, set: { v in settings.setSlot(kind) { $0.sense = Float(v) } }), in: 0...1)
+                            .accessibilityLabel("\(kind.title) sensitivity")
+                            .help("How easily it comes in: never at the lowest, only on the strongest moments when low, at the slightest sign at the highest.")
+                        Slider(value: Binding(get: { Double(slot.stay) }, set: { v in settings.setSlot(kind) { $0.stay = Float(v) } }), in: 0...1)
+                            .accessibilityLabel("\(kind.title) stays")
+                            .help("How long it keeps the screen before another effect can take over. (A drop doesn't wait.)")
+                        Text(RemixSlot.label(Double(slot.stay))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            .frame(width: 44, alignment: .trailing)
+                    }
+                    .disabled(!slot.on)
+                    .opacity(slot.on ? 1 : 0.45)
+                }
+                .controlSize(.small)
+            }
+            HStack(spacing: 8) {
+                Text("Timed changes").font(.callout).frame(width: 122, alignment: .leading)
+                Slider(value: Binding(get: { settings.timed }, set: { settings.timed = $0 }), in: 0...1)
+                Text(settings.plan.timedBeats.map { "\(Int($0 / 4)) bars" } ?? "Off")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+            }
+            .padding(.top, 4)
+            .help("This often, the effect you haven't seen for the longest gets a turn, whatever the music does. Off at the lowest.")
+            Text("Each effect looks the way its own pad is set.").font(.caption).foregroundStyle(.secondary)
+        }
     }
 
     @ViewBuilder private var controls: some View {
@@ -134,12 +213,14 @@ struct EffectsPadView: View {
                 }
             }
             if kind == .club {
-                HStack(spacing: 10) {
-                    ForEach(ClubHold.allCases) { what in HoldButton(what: what, effects: effects) }
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) { ForEach([ClubHold.co2, .laser, .haze]) { what in HoldButton(what: what, effects: effects) } }
+                    HStack(spacing: 8) { ForEach([ClubHold.hands, .flip, .elaine, .possessed]) { what in HoldButton(what: what, effects: effects) } }
                 }
                 .disabled(!(effects.running && effects.current == .club))
                 .padding(.bottom, 4)
             }
+            if kind == .remix { mixTable }
             ForEach(kind.sliders) { slider in
                 let value = settings.binding(kind, slider)
                 HStack(spacing: 8) {
@@ -179,14 +260,19 @@ private struct HoldButton: View {
     let what: ClubHold
     @ObservedObject var effects: EffectsController
 
-    private var title: String { switch what { case .co2: return "CO2"; case .laser: return "Lasers"; case .haze: return "Haze"; case .hands: return "Hands up" } }
-    private var icon: String { switch what { case .co2: return "wind"; case .laser: return "rays"; case .haze: return "smoke.fill"; case .hands: return "hands.sparkles.fill" } }
+    private var title: String { switch what { case .co2: return "CO2"; case .laser: return "Lasers"; case .haze: return "Haze"; case .hands: return "Hands up"
+        case .flip: return "Backflip"; case .elaine: return "Elaine"; case .possessed: return "Possessed" } }
+    private var icon: String { switch what { case .co2: return "wind"; case .laser: return "rays"; case .haze: return "smoke.fill"; case .hands: return "hands.sparkles.fill"
+        case .flip: return "arrow.counterclockwise"; case .elaine: return "hand.thumbsup.fill"; case .possessed: return "eye.fill" } }
     private var help: String {
         switch what {
         case .co2: return "Hold to fire the CO2 jets."
-        case .laser: return "Hold to turn the lasers on, whatever the Lasers slider says."
+        case .laser: return "Hold to turn the lasers on, whatever the Lasers slider says. (The side lasers join in unless theirs is at 0.)"
         case .haze: return "Hold to fill the room with haze. It thins out slowly when you let go."
         case .hands: return "Hold to get everyone's hands in the air."
+        case .flip: return "Everyone does a backflip, in a wave from the DJ to the back. Hold for more."
+        case .elaine: return "Little kicks, thumbs and no rhythm at all. A tap lasts two bars; hold for longer."
+        case .possessed: return "The lights sink to red, and every head in the room turns to look at you. A tap lasts two bars; hold for longer."
         }
     }
 
@@ -204,7 +290,8 @@ private struct HoldButton: View {
         func makeBody(configuration: Configuration) -> some View {
             let on = configuration.isPressed && enabled
             configuration.label
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 12.5, weight: .semibold))
+                .lineLimit(1)
                 .foregroundStyle(.white.opacity(on ? 1 : enabled ? 0.9 : 0.4))
                 .frame(maxWidth: .infinity, minHeight: 40)
                 .background(RoundedRectangle(cornerRadius: 10).fill(on ? Color.accentColor.opacity(0.55) : Color.black.opacity(0.85))
@@ -228,19 +315,20 @@ private struct EffectPadButton<Icon: View>: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 6) {
-                icon.frame(width: 84, height: 40)
+                icon.frame(width: 72, height: 40)
                 Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(on ? 1 : 0.85))
             }
             .padding(.top, 10)
-            .frame(width: 112, height: 84)
+            .frame(width: EffectPadMetrics.width, height: 84)
             .background(RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(on ? 0.75 : 0.85))
                 .overlay(RoundedRectangle(cornerRadius: 10)
                     .stroke(on ? Color.accentColor : Color.white.opacity(picked ? 0.35 : 0.12), lineWidth: on ? 2 : 1))
                 .shadow(color: on ? Color.accentColor.opacity(0.6) : .clear, radius: 8))
             .overlay(alignment: .topLeading) {
-                Text(key).font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.55))
+                Text(key).font(.system(size: 10, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.75))
                     .padding(.horizontal, 5).padding(.vertical, 1)
-                    .background(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.25), lineWidth: 0.8))
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.75))
+                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.white.opacity(0.25), lineWidth: 0.8)))
                     .padding(6)
             }
             .contentShape(RoundedRectangle(cornerRadius: 10))
@@ -265,13 +353,32 @@ private struct EffectIcon: View {
         Canvas { g, size in
             let beat: Double = time * 2
             let hit: Double = exp(-(beat - beat.rounded(.down)) * 3.5)
-            switch kind {
-            case .kaleidoscope: petals(g, size, hit)
-            case .liquid: waves(g, size, hit)
-            case .club: party(g, size, beat)
-            }
+            draw(kind, g, size, beat, hit)
         }
         .accessibilityHidden(true)
+    }
+
+    private func draw(_ kind: EffectKind, _ g: GraphicsContext, _ size: CGSize, _ beat: Double, _ hit: Double) {
+        switch kind {
+        case .kaleidoscope: petals(g, size, hit)
+        case .liquid: waves(g, size, hit)
+        case .club: party(g, size, beat)
+        case .mosaic: tiles(g, size, beat)
+        case .neon: outlines(g, size, beat, hit)
+        case .comic: dots(g, size, beat, hit)
+        case .glass: shards(g, size, hit)
+        case .echo: echoes(g, size, beat)
+        // A slice of everything, moving along on each beat.
+        case .remix:
+            let others: [EffectKind] = [.kaleidoscope, .mosaic, .liquid, .neon, .comic, .glass, .echo], step = Int(beat)
+            for i in 0..<3 {
+                let slice = CGRect(x: size.width / 3 * Double(i) + 1, y: 0, width: size.width / 3 - 2, height: size.height)
+                var c = g
+                c.clip(to: Path(roundedRect: slice, cornerRadius: 3))
+                c.translateBy(x: slice.midX - size.width / 2, y: 0)     // (its middle)
+                draw(others[(step + i * 3) % others.count], c, size, beat, hit)
+            }
+        }
     }
 
     private func petals(_ g: GraphicsContext, _ size: CGSize, _ hit: Double) {
@@ -296,6 +403,67 @@ private struct EffectIcon: View {
             }
             g.stroke(p, with: .color((i < 2 ? Self.cyan : Self.violet).opacity(0.9 - 0.15 * k)), lineWidth: 2)
         }
+    }
+
+    private static let mixed = [cyan, violet, pink]
+
+    private func wave(_ x: Int, _ y: Int, _ beat: Double) -> Double { 0.5 + 0.5 * sin(Double(x) * 0.9 + Double(y) * 1.3 - beat * .pi / 2) }
+
+    private func tiles(_ g: GraphicsContext, _ size: CGSize, _ beat: Double) {
+        let cell = size.height / 4
+        for x in 0..<7 { for y in 0..<4 {
+            let box = CGRect(x: Double(x) * cell + 1.5, y: Double(y) * cell + 1, width: cell - 2, height: cell - 2)
+            g.fill(Path(roundedRect: box, cornerRadius: 1.5), with: .color(Self.mixed[(x + y) % 3].opacity(0.25 + 0.7 * wave(x, y, beat))))
+        } }
+    }
+
+    private func dots(_ g: GraphicsContext, _ size: CGSize, _ beat: Double, _ hit: Double) {
+        let cell = size.height / 4
+        for x in 0..<7 { for y in 0..<4 {
+            let r: Double = cell * (0.14 + 0.32 * wave(x, y, beat)) + hit * 0.8
+            let c = CGPoint(x: (Double(x) + 0.5) * cell + 1, y: (Double(y) + 0.5) * cell)
+            g.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)), with: .color(Self.mixed[(x + 2 * y) % 3].opacity(0.9)))
+        } }
+    }
+
+    /// A skyline in neon tubes.
+    private func outlines(_ g: GraphicsContext, _ size: CGSize, _ beat: Double, _ hit: Double) {
+        let h = size.height
+        for (i, tower) in [(6.0, 14.0, 0.45), (22.0, 12.0, 0.8), (36.0, 16.0, 0.6), (54.0, 12.0, 0.9)].enumerated() {
+            let top: Double = h * (1 - tower.2) + 2, tall: Double = h * tower.2 - 3
+            let path = Path(roundedRect: CGRect(x: tower.0, y: top, width: tower.1, height: tall), cornerRadius: 1.5)
+            let color = Self.mixed[i % 3]
+            g.stroke(path, with: .color(color.opacity(0.25 + 0.3 * hit)), lineWidth: 5)
+            g.stroke(path, with: .color(color), lineWidth: 1.5)
+        }
+    }
+
+    /// Pieces around a crack, pushed out by the beat.
+    private func shards(_ g: GraphicsContext, _ size: CGSize, _ hit: Double) {
+        let middle = CGPoint(x: size.width * 0.45, y: size.height * 0.5)
+        let rim = [(0.0, 0.0), (0.4, 0.0), (0.75, 0.0), (1.0, 0.0), (1.0, 0.6), (0.85, 1.0), (0.45, 1.0), (0.1, 1.0), (0.0, 0.45)]
+        for i in rim.indices {
+            let a = rim[i], b = rim[(i + 1) % rim.count]
+            let p = CGPoint(x: a.0 * size.width, y: a.1 * size.height), q = CGPoint(x: b.0 * size.width, y: b.1 * size.height)
+            let out = CGPoint(x: (p.x + q.x) / 2 - middle.x, y: (p.y + q.y) / 2 - middle.y), far = max(1, hypot(out.x, out.y)), push = 1.2 + 2.6 * hit
+            var c = g
+            c.translateBy(x: out.x / far * push, y: out.y / far * push)
+            var piece = Path()
+            piece.move(to: middle); piece.addLine(to: p); piece.addLine(to: q); piece.closeSubpath()
+            c.fill(piece, with: .color(Self.mixed[i % 3].opacity(0.35 + 0.12 * Double(i % 4))))
+            c.stroke(piece, with: .color(.white.opacity(0.35)), lineWidth: 0.6)
+        }
+    }
+
+    /// Rings leaving a dot.
+    private func echoes(_ g: GraphicsContext, _ size: CGSize, _ beat: Double) {
+        let c = CGPoint(x: size.width / 2, y: size.height / 2)
+        for i in 0..<4 {
+            let steps: Double = beat / 2 + Double(i)
+            let far: Double = (steps / 4).truncatingRemainder(dividingBy: 1), r: Double = 4 + far * 26, line: Double = 0.5 + 2.5 * (1 - far)
+            g.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)), with: .color(Self.mixed[i % 3].opacity(1 - far)), lineWidth: line)
+        }
+        g.fill(Path(ellipseIn: CGRect(x: c.x - 4, y: c.y - 4, width: 8, height: 8)), with: .color(.white.opacity(0.9)))
     }
 
     private func party(_ g: GraphicsContext, _ size: CGSize, _ beat: Double) {
@@ -332,7 +500,7 @@ struct EffectsRow: View {
     @ObservedObject var kaleidoscope: KaleidoscopeController
 
     private var name: String? {
-        kaleidoscope.running ? EffectKind.kaleidoscope.title : effects.running ? effects.current?.title : nil
+        kaleidoscope.running ? EffectKind.kaleidoscope.title : effects.running ? effects.pad?.title : nil
     }
 
     var body: some View {

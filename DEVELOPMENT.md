@@ -416,7 +416,7 @@ or under 3 flashes a second. The tuning constants are at the top of `Sources/Men
 | `Lights/LightPad.swift` | The Light Pad: its floating window, number keys and animated pads |
 | `ScreenColors.swift` | Screen colors: ScreenCaptureKit streams per display (or one app's window), frame analysis, smoothing |
 | `EdgeGlow.swift` | The edge glow's looks, colors and the comets' beat-locked motion |
-| `Kaleidoscope.swift` | The kaleidoscope show: its window, Metal shader, flat and 3D tube, drag and keys |
+| `Kaleidoscope.swift`, `KaleidoscopeRenderer.swift` | The kaleidoscope show: its window, flat and 3D tube, drag and keys; and its Metal shader |
 | `KaleidoscopeControls.swift` | The kaleidoscope's picture stamp (load, store, texture) and its ? panel of sliders |
 | `Effects/` | The Effects Pad and its full-screen effects, Liquid and the Club (see [Effects Pad](#effects-pad)) |
 | `SongIdentifier.swift` | Identify Song: ShazamKit lookups from the tap's samples, the song's details, the panel row |
@@ -429,15 +429,23 @@ Full-screen effects live in `Sources/MenuBarEQ/Effects/`. The menu bar panel's E
 
 - `EffectMusic.swift`: `MusicDirector` turns the analyzer, the beat clock and the music changes into one `MusicFrame` per frame (beat, bass/mids/highs, energy, build-up tension, section, and a flash limited to three a second). Effects only see that.
 - `EffectStage.swift`: `StageEffect` is what an effect implements. The stage draws up to two (for crossfades), adds the glow and fades. `EffectKind.swift` lists the effects with their sliders; to add one, write a `StageEffect` and give it a case there.
-- `EffectsController.swift`: the window, screen capture (shared code with the kaleidoscope), crossfades and keys. `EffectsPad.swift`: the pad and the panel row. The kaleidoscope still runs by itself; the two fade into each other.
+- `EffectsController.swift`: the window, screen capture (shared code with the kaleidoscope), crossfades, Remix's changes and keys. `EffectsPad.swift`: the pad and the panel row. The kaleidoscope still runs by itself; the two fade into each other.
 - `Liquid.swift`: bends the screen's picture. Needs Screen Recording.
-- `Club.swift` (drawing), `ClubCrowd.swift` (who the dancers are and what they decide), `ClubMoves.swift` (moves, `DanceClip` for recorded ones, and the skeleton), `ClubLights.swift`, `ClubCameras.swift`, `ClubShaders.swift`. Needs no permission.
+- `Looks.swift`: Mosaic, Neon lines, Comic dots, Broken glass and Echo (`ScreenLook`), one class and one shader file. Each needs Screen Recording. To add one: a case in `ScreenLook`, one in `EffectKind` and one in `look_fragment`.
+- `Remix.swift`: which effects are in (`RemixPlan`, `RemixSlot`) and when to change (`RemixMixer`). Each effect has a trigger (bass, mids, highs, build-up, drop, breakdown), a sensitivity and a shortest stay. Hits are judged against the biggest jumps of the last while, so sensitivity means the same in quiet and loud songs. When several are called at once the longest unseen wins; a real drop doesn't wait for the stay to end. Timed changes also give the longest unseen effect a turn every few bars. Changes are at least 0.36 s apart. The controller keeps the ticked effects ready and `current` is the one showing; `pad` is the one that's lit.
+- `KaleidoscopeLook.swift`: the kaleidoscope as a stage effect, for Remix only. It shares `KaleidoscopeRenderer` and the options with the full show, but can't be turned by hand.
+- `DisplayOutput.swift`: the display effects and the kaleidoscope play on. Saved by the display's UUID (and name, for AirPlay displays that come back with a new one). If it isn't connected at the start, the show opens where the pointer is; if it goes away during a show, the show hides and waits for it.
+- `Club.swift` (drawing), `ClubCrowd.swift` (who the dancers are and what they decide), `ClubTricks.swift` (backflip, Elaine, possessed), `ClubMoves.swift` (moves, `DanceClip` for recorded ones, and the skeleton), `ClubLights.swift`, `ClubCameras.swift`, `ClubShaders.swift`. Needs no permission.
 
 The club's rig (`ClubLights`): 12 heads on the trusses and 12 on the columns, which take turns leading and only run together in build-ups and drops, plus 10 on the stage floor for drops and build-ups (`FloorLook`) and one white backlight on the DJ for breakdowns. The LED wall switches between the spectrum and moving shapes (`WallLook`). Each four-bar phrase picks its looks, its colors (often one color for the whole room, or one plus white columns) and whether lasers are on. The `lasers` slider is the share of the time they're on. What they draw follows the sound (`LaserLook`): bass, highs, lead, voice or breakdown, build-up, a fast full beat. The lead, voice and sweep looks are solid sheets (`ClubSheetPoint`), the others are beams. Strobes only run in the first four bars of a drop and at the top of a build-up, off `MusicFrame.flash`, so never more than three times a second, and not at all with Reduce Motion. CO2 waits for a drop that follows a build-up or breakdown, then rests; the `co2` slider sets how long. The pad's CO2, Lasers, Haze and Hands up buttons (`ClubHold`) fire them by hand while pressed.
 
-Settings: `effects.picked`, `effects.<effect>.<slider>` (0 to 1), `effects.club.camera`, `effects.club.stage`. Links: `barbeat://effect/club`, `barbeat://effect/off`.
+Two side lasers on the balcony rails fire at each other (`crossfire`, `CrossfireLook`; the `sideLasers` slider is their share of the time, decided apart from the main lasers). `bounce` sends beams from whichever lasers are on along a chain of round mirrors (`mirrorSpots`; the `mirrors` slider is how many hang), on a new path every two bars, each mirror tilted halfway between its two beams. `beatZoom` narrows the camera's view on each beat (`ClubDirector`).
 
-Tests: `scripts/render-effects/run.sh club song.mp3 60 20 out.mp4` renders an effect to a song offscreen and prints frame times, the sections heard and the most flashes in any second. `--effectspad-snapshot out.png [effect]` draws the pad; `--effect-start club` starts an effect at launch.
+The Backflip, Elaine and Possessed buttons are `ClubHold`s too. A tap on the dances lasts two bars; a backflip is always finished and runs through the room as a wave (`Skeleton`'s `flip`). Possessed also turns every head to the camera (`ClubCrowd.stare`), and `ClubLights.dread` takes the lights to red and the LED wall to an eye. With Reduce Motion the backflip is a hop and Beat Zoom is off.
+
+Settings: `effects.picked`, `effects.<effect>.<slider>` (0 to 1), `effects.club.camera`, `effects.club.stage`, `effects.remix.<effect>.on/trigger/sense/stay`, `effects.remix.timed`, `effects.display` (and `effects.displayName`). Links: `barbeat://effect/<effect>` (`club`, `neon`, `remix`...), `barbeat://effect/off`.
+
+Tests: `scripts/render-effects/run.sh club song.mp3 60 20 out.mp4` renders an effect to a song offscreen and prints frame times, the sections heard and the most flashes in any second. For Remix, `--mix neon:highs:0.5:0.4,glass:bass` picks the effects and it prints every change. `--effectspad-snapshot out.png [effect]` draws the pad; `--effect-start club` starts an effect at launch.
 
 ### The Club's recorded dances
 

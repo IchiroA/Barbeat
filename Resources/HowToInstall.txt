@@ -24,6 +24,15 @@ Install
 If macOS won't open the app
 Open System Settings > Privacy & Security, scroll down, and click "Open Anyway" next to Barbeat.
 
+New in 2.8
+The Effects Pad has nine effects. New: Mosaic, Neon lines, Comic dots, Broken glass and Echo (keys 4 to 8), and
+Remix (key 9), which mixes the effects you tick. For each one, choose what in the music brings it in (bass, mids,
+highs, a build-up, a drop or a breakdown), how easily, and how long it stays.
+The Club has side lasers, bounce mirrors, a camera that zooms on the beat, and three more buttons for the whole
+crowd: Backflip, Elaine and Possessed.
+Display output, at the bottom of the pad, keeps effects on one display, such as a projector or an AirPlay screen
+that extends your desktop. Every effect except the Club works with the picture on that display.
+
 New in 2.7
 The Effects Pad: full-screen effects that move with the music. Open it from the panel, then press 1 for the
 kaleidoscope, 2 for Liquid (your screen turns to water) or 3 for Club, a nightclub with up to 480 people,

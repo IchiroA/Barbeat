@@ -1,7 +1,8 @@
 // Renders an effect to a song, offscreen: no window, no audio, no permissions. For looking at effects and measuring them.
 //
-//   ./scripts/render-effects/run.sh <liquid|club> song.mp3 start seconds out.mp4 [--shot dj] [--size 1280x720]
+//   ./scripts/render-effects/run.sh <any pad but kaleidoscope> song.mp3 start seconds out.mp4 [--shot dj] [--size 1280x720]
 //       [--picture screen.png] [--from liquid] [--log] [name=0.8 ...]
+// Remix: --mix neon:highs:0.5:0.4,glass:bass:0.4:0.2 ticks only those (trigger, sensitivity, stays); --timed 0.5.
 // --from: crossfades from that effect over the first two seconds.
 //
 // Prints frame times, the sections heard, and the most flashes in any one second.
@@ -46,7 +47,7 @@ if let v = option("--look")?.split(separator: ",").compactMap({ Float($0) }), v.
 ClubBodies.file = URL(fileURLWithPath: "Resources/Bodies.bin")
 print("\(DanceClip.all.count) recorded dances")
 
-guard let stage = EffectStage(), stage.prepare(kind) else { print("no graphics"); exit(1) }
+guard let stage = EffectStage(), (kind == .remix || stage.prepare(kind)) else { print("no graphics"); exit(1) }
 if CommandLine.arguments.contains("--log") { ClubLights.log = { print($0) } }
 let from = option("--from").flatMap { EffectKind(rawValue: $0) }
 if let from, !stage.prepare(from) { print("no \(from)"); exit(1) }
@@ -76,6 +77,26 @@ let holds = (option("--hold") ?? "").split(separator: ",").compactMap { h -> (Cl
     let p = h.split(separator: ":"), t = (p.last ?? "").split(separator: "-").compactMap { Double($0) }
     guard p.count == 2, t.count == 2, let what = ClubHold(rawValue: String(p[0])) else { return nil }
     return (what, t[0], t[1])
+}
+var plan = RemixPlan()
+if let mix = option("--mix") {
+    for i in plan.slots.indices { plan.slots[i].on = false }
+    for part in mix.split(separator: ",") {
+        let p = part.split(separator: ":").map(String.init)
+        guard let i = plan.slots.firstIndex(where: { $0.kind.rawValue == p[0] }) else { print("no \(p[0])"); exit(2) }
+        plan.slots[i].on = true
+        if p.count > 1, let t = RemixTrigger(rawValue: p[1]) { plan.slots[i].trigger = t }
+        if p.count > 2, let v = Float(p[2]) { plan.slots[i].sense = v }
+        if p.count > 3, let v = Float(p[3]) { plan.slots[i].stay = v }
+    }
+}
+if let v = option("--timed").flatMap(Float.init) { plan.timed = v }
+let mixer = RemixMixer()
+var mixed = plan.ticked[0], mixedBefore: EffectKind?, crossfade: Float = 1, remixAcross: Float = 1, changes = 0
+func startControls(_ kind: EffectKind) -> EffectControls {
+    var c = EffectControls(stage: controls.stage, reduceMotion: controls.reduceMotion)
+    for s in kind.sliders { c.values[s.id] = Float(s.start) }
+    return c
 }
 controls.stage = option("--stage").flatMap { StageDancers(rawValue: $0) } ?? .big
 ClubCrowd.seed = option("--seed").flatMap(Int.init) ?? 7
@@ -116,6 +137,16 @@ for frame in 0..<Int((seconds + lead) * 60) {
         let across = from == nil ? 1 : Float(min(1, t / 2))
         controls.held = Set(holds.filter { t >= $0.1 && t < $0.2 }.map { $0.0 })
         var showing = [EffectStage.Showing(kind: kind, amount: across, controls: controls)]
+        if kind == .remix {
+            for k in plan.ticked where !stage.isReady(k) { _ = stage.prepare(k) }
+            remixAcross = min(1, remixAcross + 1 / 60 / crossfade)
+            if let c = mixer.update(music, plan: plan, current: mixed, ready: { [remixAcross] in remixAcross >= 1 && stage.isReady($0) }, reduceMotion: controls.reduceMotion) {
+                mixedBefore = mixed; mixed = c.kind; crossfade = c.fade; remixAcross = 0; changes += 1
+                print(String(format: "%6.2f beat %.2f  %@ (%@)", t, music.beat, c.kind.rawValue, c.trigger?.rawValue ?? "time"))
+            }
+            showing = [.init(kind: mixed, amount: remixAcross, controls: startControls(mixed))]
+            if let mixedBefore, remixAcross < 1 { showing.append(.init(kind: mixedBefore, amount: 1 - remixAcross, controls: startControls(mixedBefore))) }
+        }
         if let from, across < 1 { showing.append(.init(kind: from, amount: 1 - across, controls: fromControls)) }
         stage.draw(showing, music: music, screen: picture, fade: 1, target: target, commands: commands)
         cpu.append(CFAbsoluteTimeGetCurrent() - began)
@@ -159,3 +190,7 @@ print("sections: \(sections.joined(separator: ", "))")
 print("most flashes in a second: \(worst) (limit 3)")
 let bright = luma.map { $0.reduce(0, +) / 12 }
 print(String(format: "brightness: lowest %.3f, highest %.3f", bright.min() ?? 0, bright.max() ?? 0))
+if kind == .remix { print("changes: \(changes) in \(Int(seconds)) s") }
+
+/// The app's stamp picture needs AppKit's side of the kaleidoscope: there's none here.
+enum KaleidoscopeStamp { static func texture(of image: CGImage, device: MTLDevice, queue: MTLCommandQueue) -> MTLTexture? { nil } }

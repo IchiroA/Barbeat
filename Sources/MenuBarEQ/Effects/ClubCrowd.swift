@@ -52,6 +52,12 @@ struct Dancer {
     var shown = PoseGoal()
     /// How far a build-up has lifted their hands. (The DJ: how free their right hand is.)
     var lift: Float = 0
+    /// The beat their backflip starts on, and how far into the Elaine and the possession they are.
+    var flipAt = -1000.0
+    var elaine: Float = 0
+    var haunt: Float = 0
+    /// Whole turns they've danced through, so those two don't unwind them.
+    var turns: Float = 0
     /// How far into a kiss they are.
     var close: Float = 0
     var slow = false                   // dancing at half time now
@@ -214,8 +220,10 @@ final class ClubCrowd {
                       clipTaste: DanceClip.Kind.allCases.map { _ in pow(d.next(), 1.3) + 0.15 }, mirrored: d.chance(0.5), isDJ: dj, role: role, dice: d)
     }
 
-    /// Moves everyone on by one frame. `crowd`: how full it is, 0...1. `hands`: someone is holding Hands up. `cuts`: the camera's so far.
-    func update(_ music: MusicFrame, crowd: Float, stage: StageDancers = .off, hands: Bool = false, cuts: Int = 0, wall: Bool = false, reduceMotion: Bool) {
+    /// Moves everyone on by one frame. `crowd`: how full it is, 0...1. `held`: the buttons someone is pressing. `eye`: where the camera is.
+    /// `cuts`: the camera's so far.
+    func update(_ music: MusicFrame, crowd: Float, stage: StageDancers = .off, held: Set<ClubHold> = [], eye: SIMD3<Float> = SIMD3(0, 1.8, 1), cuts: Int = 0,
+                wall: Bool = false, reduceMotion: Bool) {
         count = 24 + Int((Float(Self.most - 24) * min(1, max(0, crowd))).rounded())
         let sectionChanged = music.section != section || music.drops != drops
         let dropped = music.drops != drops
@@ -240,15 +248,44 @@ final class ClubCrowd {
                 }
             }
         }
-        handsUp = hands
+        handsUp = held.contains(.hands)
+        follow(held, music)
         for i in present {
             // A change in the music doesn't reach everyone at once.
             if sectionChanged { people[i].reactAt = music.time + Double(people[i].dice.next(0...(dropped ? 0.35 : 1.6))) }
             step(&people[i], music, bands, calm)
+            if people[i].haunt > 0.001 { stare(&people[i], at: eye) }
         }
     }
 
     private var handsUp = false
+    private var buttons: Set<ClubHold> = []
+    /// The beat the latest wave of backflips starts on, and the beats the two dances end on.
+    private var flipStart = -1000.0, elaineUntil = -1000.0, hauntedUntil = -1000.0
+    private var elaineOn = false
+    /// Everyone is possessed.
+    private(set) var haunted = false
+
+    /// The dance buttons. A tap is good for two bars; holding goes on for as long as you like.
+    private func follow(_ held: Set<ClubHold>, _ m: MusicFrame) {
+        let pressed = held.subtracting(buttons)
+        buttons = held
+        if pressed.contains(.elaine) { elaineUntil = m.beat + 8; hauntedUntil = -1000 }
+        if pressed.contains(.possessed) { hauntedUntil = m.beat + 8; elaineUntil = -1000 }
+        if held.contains(.elaine) { elaineUntil = max(elaineUntil, m.beat + 0.5) }
+        if held.contains(.possessed) { hauntedUntil = max(hauntedUntil, m.beat + 0.5) }
+        elaineOn = m.beat < elaineUntil
+        haunted = m.beat < hauntedUntil
+        if pressed.contains(.flip) || (held.contains(.flip) && m.beat >= flipStart + 4) { flipStart = m.beat.rounded(.up) }
+    }
+
+    /// Their head comes round to the camera, wherever it is and whichever way they're standing.
+    private func stare(_ p: inout Dancer, at eye: SIMD3<Float>) {
+        let to = simd_normalize(eye - p.skeleton.head), face = p.skeleton.face
+        let from = atan2(face.x, face.z), yaw = from + remainder(atan2(to.x, to.z) - from, 2 * .pi) * p.haunt
+        let y = min(0.85, max(-0.85, face.y + (to.y - face.y) * p.haunt)), flat = (1 - y * y).squareRoot()
+        p.skeleton.face = SIMD3(sin(yaw) * flat, y, cos(yaw) * flat)
+    }
 
     private func step(_ p: inout Dancer, _ m: MusicFrame, _ bands: SIMD4<Float>, _ calm: Float) {
         let reduceMotion = calm < 1
@@ -318,13 +355,24 @@ final class ClubCrowd {
             goal.footL.y = 0.042; goal.footR.y = 0.042
             goal.jump = 0
         }
+        // The dance buttons.
+        ease(&p.elaine, to: elaineOn ? 1 : 0, up: 0.10 + 0.25 * p.quirk.z, down: 0.25, m.dt)
+        ease(&p.haunt, to: haunted ? 1 : 0, up: 0.07 + 0.10 * p.quirk.z, down: 0.25, m.dt)
         if posed != nil { settle(&p, goal); return }
-        if case .couple(let i, let lead) = p.role { stepCouple(&p, i, lead, goal, m); return }
+        if max(p.elaine, p.haunt) < 0.001 || max(p.elaine, p.haunt) > 0.999 { p.turns = (goal.turn / (2 * .pi)).rounded() * 2 * .pi }
+        for (much, pose) in [(p.elaine, PartyTrick.elaine), (p.haunt, .possessed)] where much > 0.001 {
+            var trick = pose.goal(beat: Float((m.beat + 4096).truncatingRemainder(dividingBy: 4096)), time: Float(m.time.truncatingRemainder(dividingBy: 1000)),
+                                  quirk: p.quirk, calm: calm)
+            trick.turn += p.turns
+            goal = .mix(goal, trick, much)
+        }
+        let flip = backflip(&p, &goal, m, reduceMotion)
+        if case .couple(let i, let lead) = p.role { stepCouple(&p, i, lead, goal, flip, m); return }
         if onStage {
             goal.footL.y = max(0.04, goal.footL.y); goal.footR.y = max(0.04, goal.footR.y)
-            settle(&p, goal); return
+            settle(&p, goal, flip); return
         }
-        if p.home.y > 2 { goal.jump *= 0.3 }
+        if p.home.y > 2, flip == 0 { goal.jump *= 0.3 }
         goal.jump = max(0, goal.jump)
         goal.footL.y = max(0.04, goal.footL.y); goal.footR.y = max(0.04, goal.footR.y)
 
@@ -336,19 +384,35 @@ final class ClubCrowd {
         ease(&p.turning, to: m.section == .drop || m.tension > 0.4 ? 0 : 1, up: 1.5, down: 0.8, m.dt)
         let heading = p.isDJ ? p.heading + look * 0.4 : p.home.y > 2 ? p.heading + look : p.heading * p.turning + look
         if Self.solo != nil, !p.isDJ {
-            p.skeleton = Skeleton(goal, place: SIMD3(0, 0, 9), heading: .pi, height: p.height, broad: p.broad, after: p.skeleton)
+            p.skeleton = Skeleton(goal, place: SIMD3(0, 0, 9), heading: .pi, height: p.height, broad: p.broad, flip: flip, after: p.skeleton)
             return
         }
-        p.skeleton = Skeleton(goal, place: p.home + drift, heading: heading, height: p.height, broad: p.broad, after: p.skeleton)
+        p.skeleton = Skeleton(goal, place: p.home + drift, heading: heading, height: p.height, broad: p.broad, flip: flip, after: p.skeleton)
     }
 
-    private func settle(_ p: inout Dancer, _ goal: PoseGoal) {
+    /// One backflip, landing two beats after it starts. It runs through the room from the DJ to the back like a wave.
+    /// Returns how far round they are.
+    private func backflip(_ p: inout Dancer, _ goal: inout PoseGoal, _ m: MusicFrame, _ reduceMotion: Bool) -> Float {
+        let speed: Double = m.bpm > 150 ? 0.5 : 1           // (half time, or nobody would leave the ground)
+        let mine = flipStart + Double(((17 - min(17, max(3, p.home.z))) / 14 * 4).rounded()) / 2
+        if mine != p.flipAt, m.beat < mine + 0.1, (m.beat - p.flipAt) * speed > Double(PartyTrick.flipBeats), p.close < 0.3 { p.flipAt = mine }
+        let x = Float((m.beat - p.flipAt) * speed)
+        guard x >= 0, x < PartyTrick.flipBeats else { return 0 }
+        let (pose, much, round) = PartyTrick.backflip(x, quirk: p.quirk)
+        var trick = pose
+        trick.turn = goal.turn
+        if reduceMotion { trick.jump *= 0.25 }
+        goal = .mix(goal, trick, much)
+        return reduceMotion ? 0 : round
+    }
+
+    private func settle(_ p: inout Dancer, _ goal: PoseGoal, _ flip: Float = 0) {
         var at = p.home
         if case .stage = p.role {
             let up = stageUp * stageUp * (3 - 2 * stageUp)
             at.y = ClubRoom.podiumDown + (ClubRoom.podiumUp - ClubRoom.podiumDown) * up
         }
-        p.skeleton = Skeleton(goal, place: at, heading: p.heading, height: p.height, broad: p.broad, after: p.skeleton)
+        p.skeleton = Skeleton(goal, place: at, heading: p.heading, height: p.height, broad: p.broad, flip: flip, after: p.skeleton)
     }
 
     /// The pair's dance, one of them in a mirror.
@@ -362,7 +426,7 @@ final class ClubCrowd {
     }
 
     /// Two people who dance facing each other, and then don't.
-    private func stepCouple(_ p: inout Dancer, _ i: Int, _ lead: Bool, _ dance: PoseGoal, _ m: MusicFrame) {
+    private func stepCouple(_ p: inout Dancer, _ i: Int, _ lead: Bool, _ dance: PoseGoal, _ flip: Float, _ m: MusicFrame) {
         p.close = min(1, max(0, p.close + (kissing[i] ? m.dt : -m.dt) / 1.6))
         let k = p.close * p.close * (3 - 2 * p.close), t = Float(m.time)
         // The recorded dances turn; while kissing they stay face to face.
@@ -373,7 +437,7 @@ final class ClubCrowd {
         let turning = p.heading + 0.12 * sin(t * 0.23 + Float(i) * 2)
         let apart: Float = 0.46 + (0.190 - 0.46) * k
         let at = p.home - SIMD3(sin(turning), 0, cos(turning)) * apart
-        p.skeleton = Skeleton(goal, place: at, heading: turning, height: p.height, broad: p.broad, after: p.skeleton)
+        p.skeleton = Skeleton(goal, place: at, heading: turning, height: p.height, broad: p.broad, flip: flip, after: p.skeleton)
     }
 
     /// Picks the next move: what suits the music, times what they like, times luck.

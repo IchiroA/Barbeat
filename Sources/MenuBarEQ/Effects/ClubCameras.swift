@@ -64,14 +64,16 @@ final class ClubDirector {
     private var dice = Dice(5)
     /// When the bar or the wall was last on.
     private var aside = -1000.0
+    private var punch: Float = 0
     /// How many cuts so far.
     private(set) var cuts = 0
 
     /// For tests: a fixed view instead.
     static var fixed: ClubShot.View?
 
-    /// `dancers`: someone is on the podiums. `sitting`: someone is by the wall.
-    func update(_ m: MusicFrame, held: ClubShot?, pace: Float, dancers: Bool = false, sitting: Bool = false, reduceMotion: Bool) -> ClubShot.View {
+    /// `dancers`: someone is on the podiums. `sitting`: someone is by the wall. `zoom`: how hard each
+    /// beat zooms in, 0...1.
+    func update(_ m: MusicFrame, held: ClubShot?, pace: Float, dancers: Bool = false, sitting: Bool = false, zoom: Float = 0, reduceMotion: Bool) -> ClubShot.View {
         if let fixed = Self.fixed { return fixed }
         if let held {
             if held != shot { cut(to: held, m, pace) }
@@ -105,6 +107,10 @@ final class ClubDirector {
         view.eye += SIMD3(0.018 * sin(s * 1.1), 0.014 * sin(s * 1.7 + 1), 0) * shake
         view.target.y += (0.02 * sin(s * 0.9) - 0.035 * m.flash * m.energy) * shake
         view.angle *= 1 - 0.018 * m.flash * m.energy * shake
+        // Beat Zoom: in at once, and back out before the next beat. On bass hits while the tempo isn't clear.
+        let hit = m.sure ? exp(-m.phase * 3.6) * (0.45 + 0.55 * m.bass) : m.flash
+        ease(&punch, to: hit * m.presence, up: 0.025, down: 0.09, m.dt)
+        view.angle = 2 * atan(tan(view.angle / 2) * (1 - 0.42 * min(1, max(0, zoom)) * punch * shake))
         return view
     }
 

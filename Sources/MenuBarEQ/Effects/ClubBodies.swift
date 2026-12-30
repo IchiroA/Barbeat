@@ -133,7 +133,7 @@ final class ClubBodies {
         let chest = bone(2, r[1], r[2], x, s.waist, s.neck, s.chestRight, wide)
 
         // The head looks where they look, its top as near as it goes to the line of the neck.
-        let tall = simd_normalize(s.head - s.neck + up * 0.03 * h)
+        let tall = simd_normalize(s.head - s.neck + s.up * 0.03 * h)
         let right = simd_normalize(simd_cross(tall, s.face)), top = simd_cross(s.face, right)
         let turn = simd_float3x3(right, top, s.face)
         let skull0 = r[3] - V(0, 0.05, 0.012), skull = s.head - turn * V(0, 0.05, 0.012) * h
@@ -162,7 +162,7 @@ final class ClubBodies {
             bone(13 + side, hi0, kn0, z, hi, kn, swung(pelvis, hi0, kn0, hi, kn), wide)
             bone(15 + side, hi0, kn0, z, hi, kn, knee, wide)
             bone(17 + side, kn0, an0, z, kn, an, knee, wide)
-            bone(19 + side, an0, an0 + z, up, an, an + toes * h, up + simd_normalize(kn - an) * 0.25, h)
+            bone(19 + side, an0, an0 + z, up, an, an + toes * h, s.up + simd_normalize(kn - an) * 0.25, h)
         }
     }
 }

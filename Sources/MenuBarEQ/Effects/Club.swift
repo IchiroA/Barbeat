@@ -37,7 +37,7 @@ final class ClubEffect: StageEffect {
 
     private static let slots = 3
     private static let rings = 8, around = 12
-    private static let mostLines = 700
+    private static let mostLines = 2000
 
     private let device: MTLDevice
     private let bodies: ClubBodies
@@ -49,6 +49,7 @@ final class ClubEffect: StageEffect {
     private let glows: MTLRenderPipelineState
     private let fog: MTLRenderPipelineState
     private let sheets: MTLRenderPipelineState
+    private let mirrors: MTLRenderPipelineState
     private let solid: MTLDepthStencilState
     private let light: MTLDepthStencilState
     private let mesh: MTLBuffer
@@ -63,6 +64,8 @@ final class ClubEffect: StageEffect {
     private let puffBuffers: [MTLBuffer]
     private let bandBuffers: [MTLBuffer]
     private var slot = 0
+    /// Where the camera was a frame ago.
+    private var lastEye = SIMD3<Float>(0, 1.8, 1)
     /// Never more frames in the works than there are buffers.
     private let free = DispatchSemaphore(value: ClubEffect.slots)
     private var color: MTLTexture?
@@ -107,6 +110,7 @@ final class ClubEffect: StageEffect {
             beams = try pipeline("beam", adds: true)
             glows = try pipeline("line", adds: true)
             sheets = try pipeline("sheet", adds: true)
+            mirrors = try pipeline("mirror", adds: false)
             fog = try pipeline("fog", adds: false, covers: true)
         } catch {
             print("Barbeat: the Club failed to start: \(error)")
@@ -132,7 +136,7 @@ final class ClubEffect: StageEffect {
         func buffers(_ bytes: Int) -> [MTLBuffer] {
             (0..<Self.slots).compactMap { _ in device.makeBuffer(length: bytes, options: .storageModeShared) }
         }
-        limbBuffers = buffers(MemoryLayout<Limb>.stride * ClubLights.fixtures.count)
+        limbBuffers = buffers(MemoryLayout<Limb>.stride * (ClubLights.fixtures.count + 2))
         boneBuffers = buffers(MemoryLayout<SIMD4<Float>>.stride * 3 * ClubBodies.bones * people)
         whoBuffers = buffers(4 * 2 * people)
         lineBuffers = buffers(MemoryLayout<ClubLine>.stride * Self.mostLines)
@@ -166,11 +170,13 @@ final class ClubEffect: StageEffect {
 
     func draw(into target: MTLTexture, music: MusicFrame, controls: EffectControls, screen: MTLTexture?,
               commands: MTLCommandBuffer) {
-        crowd.update(music, crowd: controls["crowd"], stage: controls.stage, hands: controls.held.contains(.hands), cuts: director.cuts, wall: controls.shot == .wall,
+        crowd.update(music, crowd: controls["crowd"], stage: controls.stage, held: controls.held, eye: lastEye, cuts: director.cuts, wall: controls.shot == .wall,
                      reduceMotion: controls.reduceMotion)
-        lights.update(music, lasers: controls["lasers"], co2: controls["co2"], held: controls.held, stage: crowd.stageUp, reduceMotion: controls.reduceMotion)
-        let view = director.update(music, held: controls.shot, pace: controls["cuts"], dancers: crowd.stageUp > 0.6, sitting: crowd.anyoneSitting,
+        lights.update(music, lasers: controls["lasers"], side: controls["sideLasers"], mirrors: controls["mirrors"], co2: controls["co2"], held: controls.held,
+                      stage: crowd.stageUp, haunted: crowd.haunted, reduceMotion: controls.reduceMotion)
+        let view = director.update(music, held: controls.shot, pace: controls["cuts"], dancers: crowd.stageUp > 0.6, sitting: crowd.anyoneSitting, zoom: controls["beatZoom"],
                                    reduceMotion: controls.reduceMotion)
+        lastEye = view.eye
         makeTargets(target)
         guard let color, let depth else { return }
 
@@ -199,15 +205,16 @@ final class ClubEffect: StageEffect {
         scene.matrix = view.matrix(aspect: scene.aspect)
         scene.eye = SIMD4(view.eye, 1)
         scene.haze = SIMD4(lights.hazeColor, simd_mix(0.25 + 1.5 * controls["haze"], 2.6, lights.extraHaze))
-        scene.colorA = SIMD4(lights.colorA, 1)
-        scene.colorB = SIMD4(lights.colorB, 1)
+        let red = SIMD3<Float>(repeating: lights.dread)
+        scene.colorA = SIMD4(simd_mix(lights.colorA, SIMD3(1, 0.02, 0.01), red), 1)
+        scene.colorB = SIMD4(simd_mix(lights.colorB, SIMD3(0.8, 0, 0.02), red), 1)
         scene.time = Float(music.time.truncatingRemainder(dividingBy: 1000))
         scene.beat = Float(music.beat.truncatingRemainder(dividingBy: 1024))
         scene.energy = music.energy
         scene.flash = music.flash
         scene.section = [.calm: 0, .groove: 1, .buildUp: 2, .drop: 3, .breakdown: 4][music.section] ?? 1
         scene.presence = music.presence
-        scene.wall = Float(lights.wallLook.rawValue)
+        scene.wall = lights.dread > 0.4 ? 5 : Float(lights.wallLook.rawValue)       // (5: the eye)
         let up = crowd.stageUp * crowd.stageUp * (3 - 2 * crowd.stageUp)
         scene.more.x = ClubRoom.podiumDown + (ClubRoom.podiumUp - ClubRoom.podiumDown) * up
         var spots = lights.spots
@@ -251,6 +258,12 @@ final class ClubEffect: StageEffect {
         }
         encoder.setRenderPipelineState(room)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 36, instanceCount: ClubShaders.boxCount)
+        var discs = lights.mirrors
+        if !discs.isEmpty {
+            encoder.setRenderPipelineState(mirrors)
+            encoder.setVertexBytes(&discs, length: MemoryLayout<ClubMirror>.stride * discs.count, index: 2)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: discs.count)
+        }
 
         encoder.setDepthStencilState(light)
         if puffs > 0 {
@@ -289,7 +302,7 @@ final class ClubEffect: StageEffect {
 
     /// The moving heads themselves: a dark body that turns with the beam, and a lens that glares when it points at you.
     private func fillFixtures(_ buffer: MTLBuffer, after first: Int, eye: SIMD3<Float>) -> Int {
-        let out = buffer.contents().bindMemory(to: Limb.self, capacity: ClubLights.fixtures.count)
+        let out = buffer.contents().bindMemory(to: Limb.self, capacity: ClubLights.fixtures.count + 2)
         for (n, i) in ClubLights.fixtures.enumerated() {
             let spot = lights.spots[i]
             let p = SIMD3(spot.position.x, spot.position.y, spot.position.z), d = SIMD3(spot.direction.x, spot.direction.y, spot.direction.z)
@@ -299,7 +312,13 @@ final class ClubEffect: StageEffect {
             let up = SIMD3<Float>(0, 0.02, 0), lens = p + d * 0.08
             lights.add(ClubLine(a: SIMD4(lens - up, 0.075), b: SIMD4(lens + up, 0.075), color: SIMD4(SIMD3(spot.color.x, spot.color.y, spot.color.z) * glare, 0)))
         }
-        return first + ClubLights.fixtures.count
+        // The side lasers' boxes, on the balcony rails.
+        for (n, side) in [Float(-1), 1].enumerated() {
+            let p = ClubLights.crossfire * SIMD3(side, 1, 1)
+            out[first + ClubLights.fixtures.count + n] = Limb(a: SIMD4(p + SIMD3(side * 0.36, 0, 0), 0.13), b: SIMD4(p + SIMD3(side * 0.10, 0, 0), 0.13),
+                                                              side: SIMD4(0, 0, 1, 1.3), color: SIMD4(0.05, 0.05, 0.06, 0.8))
+        }
+        return first + ClubLights.fixtures.count + 2
     }
 
     /// Bends everyone in view, and sorts them by what they wear and how far away they are. Each group is one draw.
@@ -323,6 +342,14 @@ final class ClubEffect: StageEffect {
                 // A drink: in the hand, or in front of whoever has had enough.
                 let at = kind == .asleep ? SIMD3(ClubRoom.barX + 0.1, ClubRoom.barTop, p.home.z + 0.38) : s.handR + SIMD3(0, 0.0, 0) + s.front * 0.05
                 lights.add(ClubLine(a: SIMD4(at, 0.022), b: SIMD4(at + SIMD3(0, 0.11, 0), 0.026), color: SIMD4(0.5, 0.26, 0.07, 0)))
+            }
+            if p.haunt > 0.02 {
+                // Their eyes burn.
+                let right = simd_normalize(simd_cross(s.up, s.face)), h = p.height
+                for e in [Float(-1), 1] {
+                    let at = s.head + (s.face * 0.062 + right * e * 0.0185) * h, tick = right * 0.004 * h
+                    lights.add(ClubLine(a: SIMD4(at - tick, 0.0055), b: SIMD4(at + tick, 0.0055), color: SIMD4(SIMD3(3.2, 0.35, 0.10) * p.haunt, 0)))
+                }
             }
             if p.glowStick, p.drive > 0.35 {
                 let wave: Float = 0.6 * sin(Float(music.beat) * Float.pi)

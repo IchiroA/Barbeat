@@ -66,16 +66,24 @@ wash of color, or the display's brightness itself.
 <a href="https://ichiroa.github.io/Barbeat/#effects"><img src="docs/videos/club.jpg" alt="The Club: a simulated nightclub with a crowd dancing, hands in the air, under fans of laser light and moving beams"></a>
 <sub>Drawn live by Barbeat. <a href="https://ichiroa.github.io/Barbeat/#effects">Watch the clips in the guide.</a></sub>
 
-**New in 2.7: the Effects Pad.** Full-screen effects, one key press each:
+**The Effects Pad: nine full-screen effects, one key press each.** Six of them are new in 2.8.
 
 - **Club:** up to 480 people dancing to your music, with moving heads, lasers, haze, CO2 jets, stage dancers and a bar.
   The lights and the crowd follow the breakdowns, build-ups and drops, and you can fire the CO2, lasers and haze or get
-  everyone's hands up yourself.
+  everyone's hands up yourself. **New in 2.8:** side lasers, bounce mirrors, and buttons that make the whole crowd
+  backflip, dance terribly or turn and stare.
 - **Liquid:** your screen turns to water, with a ripple on every beat.
+- **Mosaic, Neon lines, Comic dots, Broken glass, Echo** (new in 2.8): five more ways to see your screen, each with its own sliders.
+- **Remix** (new in 2.8): tick the effects you want and choose what brings each one in: bass, highs, a build-up, a drop.
 - **Kaleidoscope:** below.
 
+<a href="https://ichiroa.github.io/Barbeat/#remix"><img src="docs/videos/looks.jpg" alt="Neon lines: a drawing of a singer under three spotlights, reduced to glowing outlines in cyan, violet and pink"></a>
+<sub>Neon lines, over a drawing of a stage. <a href="https://ichiroa.github.io/Barbeat/#effects">See them all moving in the guide.</a></sub>
+
+With more than one display, **Display output** keeps the effects on the one you choose, AirPlay displays included.
+
 <p align="center">
-  <img src="docs/images/effects-pad.png" width="560" alt="The Effects Pad: pads for Kaleidoscope, Liquid, Club and Stop, hold buttons for CO2, Lasers, Haze and Hands up, and the Club's sliders">
+  <img src="docs/images/effects-pad.png" width="560" alt="The Effects Pad: nine numbered pads and Stop, the Club's buttons from CO2 to Possessed, its sliders, and Display output">
 </p>
 
 The Club has bright, fast-moving light. Flashes are limited to three a second, but leave it off if flashing lights affect you.
